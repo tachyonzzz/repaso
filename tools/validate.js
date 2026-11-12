@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
 const files = [
-  'js/core/util.js', 'js/core/store.js', 'js/core/srs.js', 'js/core/spanish.js', 'js/core/content.js', 'js/core/answer.js',
+  'js/config.js', 'js/core/util.js', 'js/core/store.js', 'js/core/srs.js', 'js/core/spanish.js', 'js/core/content.js', 'js/core/answer.js',
   'js/core/speech.js', 'js/exercises/gen.js', 'js/exercises/gen-vocab.js', 'js/exercises/gen-grammar.js', 'js/exercises/check.js',
   'js/core/progress.js', 'js/core/session.js', 'js/core/game.js',
   'js/content/ch1.js', 'js/content/ch2.js', 'js/content/ch3.js', 'js/content/ch4.js', 'js/content/ch5.js', 'js/content/ch6.js', 'js/content/map.js'

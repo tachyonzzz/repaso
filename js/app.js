@@ -24,9 +24,20 @@
     if (meta) meta.setAttribute('content', dark ? '#26221D' : '#F6F1E7');
   };
 
-  RP.signOut = function () {
+  RP.signOut = async function () {
+    const S = RP.store, p = S.profile();
     RP.speech.stop();
-    RP.store.signOut();
+    if (p && p.cloud) {
+      S.save();
+      const ok = await RP.cloud.flush();
+      if (!ok && RP.cloud.dirty()) {
+        const go = await UI.confirm('Your latest progress has not finished saving', 'This device is offline or the server did not answer. If you sign out now, progress since the last save stays on this device and is added to your account the next time you sign in here. Sign out anyway?', 'Sign out anyway', 'bad');
+        if (!go) return;
+      }
+      S.signOut();
+      RP.cloud.forget();
+      if (ok) S.dropLocal(p.id);   // saved in the account: leave nothing behind on a shared computer
+    } else S.signOut();
     RP.applyTheme();
     RP.render();
   };
@@ -44,7 +55,8 @@
           UI.icon(n[2], 22), h('span', n[1]), n[0] === 'review' && due ? h('span.nav__count', { title: due + ' due' }, due > 99 ? '99+' : String(due)) : null);
       }),
       h('div.side__foot',
-        who ? h('div.side__who', RP.avatar(who), h('b', who.name), h('button.textlink', { type: 'button', onclick: RP.signOut, title: 'Sign out or switch profile' }, 'Switch')) : null,
+        who ? h('div.side__who', RP.avatar(who), h('b', who.name), h('button.textlink', { type: 'button', onclick: RP.signOut, title: 'Sign out or switch profile' }, who.cloud ? 'Sign out' : 'Switch')) : null,
+        who && who.cloud ? h('p.syncstate', { id: 'syncstate', 'data-state': RP.cloud.status }, RP.cloud.label()) : null,
         h('div.side__foot-row', h('b', 'Level ' + lvl.n), h('span', U.fmt(RP.store.state.xp) + ' XP')),
         UI.meter(lvl.pct, 'meter--brand'),
         h('div.side__foot-row', h('span', 'Streak'), h('b', U.plural(streak, 'day')))));
@@ -84,6 +96,9 @@
 
   function boot() {
     RP.store.loadProfiles();
+    RP.cloud.boot();
+    const cur = RP.store.profile();
+    if (cur && cur.cloud && (!RP.cloud.session || RP.cloud.session.uid !== cur.cloud.uid)) { RP.store.profiles.current = null; RP.store.saveProfiles(); }   // signed out elsewhere: ask again
     RP.store.load();
     RP.content.finalize();
     RP.speech.init();

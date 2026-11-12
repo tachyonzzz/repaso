@@ -372,6 +372,9 @@ a.unit__main:hover .unit__title { text-decoration: underline; text-decoration-th
 .signin__label { display: grid; gap: 6px; font: 700 15px/1.2 var(--font-display); }
 .signin__label .muted { font-family: var(--font-text); font-weight: 400; }
 .signin__err { padding: var(--s3) var(--s4); border-radius: var(--r2); background: var(--bad-soft); color: var(--bad-ink); font-size: 15px; }
+.signin__err.is-good { background: var(--ok-soft); color: var(--ok-ink); }
+.syncstate { font-size: 12px; line-height: 1.3; color: var(--ink2); }
+.syncstate[data-state='offline'], .syncstate[data-state='expired'] { color: var(--bad-ink); font-weight: 700; }
 .signin__links { display: flex; justify-content: space-between; gap: var(--s3); }
 .signin__links .textlink { background: none; border: 0; padding: var(--s2) 0; }
 .field--pin { max-width: 150px; text-align: center; letter-spacing: 0.4em; font-weight: 700; }

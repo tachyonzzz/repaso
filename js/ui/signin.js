@@ -1,5 +1,7 @@
-/* Repaso — sign-in. Profiles are local to this browser: a name and an optional 4-digit PIN.
-   There are no accounts, emails or passwords, and nothing leaves the device. */
+/* Repaso — sign-in.
+   With cloud accounts configured: email + password, progress follows the person to any
+   device. Always available: "this device only" profiles (a name and an optional 4-digit
+   PIN) that live in this browser and are never sent anywhere. */
 (function (RP) {
   'use strict';
   const U = RP.util, h = U.h, UI = RP.ui;
@@ -10,24 +12,74 @@
   };
 
   RP.signin = function (root) {
-    const S = RP.store;
+    const S = RP.store, cloudOn = RP.cloud.configured();
     const enter = function () { RP.applyTheme(); if (/^#\/(play|results|arcade|map)/.test(location.hash)) location.hash = '#/learn'; RP.render(); };
     const wrap = h('div.signin');
     const card = h('div.signin__card');
     wrap.appendChild(card);
     root.appendChild(wrap);
+    const brand = () => h('div.signin__brand', h('span.brand__mark', 'ñ'), h('span', 'Repaso'));
+    const pinField = label => h('input.field.field--pin', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: '4', autocomplete: 'off', 'aria-label': label, placeholder: '••••' });
 
-    function pinField(label) {
-      return h('input.field.field--pin', { type: 'password', inputmode: 'numeric', pattern: '[0-9]*', maxlength: '4', autocomplete: 'off', 'aria-label': label, placeholder: '••••' });
+    /* ---------- account: sign in / create ---------- */
+    function account(mode, note) {
+      U.clear(card);
+      const up = mode === 'up';
+      const email = h('input.field', { type: 'email', autocomplete: 'username', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'Email', placeholder: 'you@example.com' });
+      const pw = h('input.field', { type: 'password', autocomplete: up ? 'new-password' : 'current-password', 'aria-label': 'Password', placeholder: up ? 'At least 8 characters' : 'Password' });
+      const pw2 = up ? h('input.field', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Repeat the password', placeholder: 'Repeat the password' }) : null;
+      const msg = h('p.signin__err', { role: 'alert', hidden: !note }, note || '');
+      const say = function (text, good) { msg.textContent = text; msg.hidden = false; msg.classList.toggle('is-good', !!good); };
+      const btn = h('button.btn.btn--primary.btn--block', { type: 'submit' }, h('span', up ? 'Create account' : 'Sign in'));
+      if (note) msg.classList.add('is-good');
+      const submit = async function (e) {
+        e.preventDefault();
+        const em = email.value.trim();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return say('Type a full email address, like name@school.edu.'), email.focus();
+        if (!pw.value) return say('Type your password.'), pw.focus();
+        if (up) {
+          if (pw.value.length < 8) return say('Use at least 8 characters for the password.'), pw.focus();
+          if (pw.value !== pw2.value) return say('The two passwords are not the same.'), pw2.focus();
+        }
+        btn.disabled = true; btn.lastChild.textContent = up ? 'Creating…' : 'Signing in…'; msg.hidden = true;
+        try {
+          if (up) {
+            const r = await RP.cloud.signUp(em, pw.value);
+            if (r.needsConfirm) return account('in', 'Almost done. We emailed ' + em + ' a confirmation link. Open it, then sign in here.');
+          } else await RP.cloud.signIn(em, pw.value);
+          btn.lastChild.textContent = 'Loading your progress…';
+          const online = await RP.cloud.enter();
+          if (!online) UI.toast('You are offline: showing what is saved on this device.', { icon: 'info', ms: 4200 });
+          enter();
+        } catch (err) {
+          say(err.message);
+          btn.disabled = false; btn.lastChild.textContent = up ? 'Create account' : 'Sign in';
+        }
+      };
+      const tabs = h('div.seg', { role: 'group', 'aria-label': 'Sign in or create an account' }, [['in', 'Sign in'], ['up', 'Create account']].map(function (o) {
+        return h('button.seg__btn' + (mode === o[0] ? '.is-on' : ''), { type: 'button', 'aria-pressed': mode === o[0] ? 'true' : 'false', onclick: () => account(o[0]) }, o[1]);
+      }));
+      card.appendChild(brand());
+      card.appendChild(h('h1', up ? 'Create your account' : 'Welcome back'));
+      card.appendChild(h('p.muted', up ? 'Your progress is saved to your account, so you can pick up on any phone or computer.' : 'Sign in to load your progress on this device.'));
+      card.appendChild(tabs);
+      card.appendChild(h('form.signin__form', { onsubmit: submit, novalidate: true },
+        h('label.signin__label', h('span', 'Email'), email), h('label.signin__label', h('span', 'Password'), pw),
+        up ? h('label.signin__label', h('span', 'Repeat the password'), pw2) : null, msg, btn));
+      card.appendChild(h('div.signin__links', h('button.textlink', { type: 'button', onclick: () => local() }, 'Use a profile on this device only')));
+      card.appendChild(h('p.muted.small', 'Your email and progress are stored with the site\'s hosting provider so they can follow you between devices. Passwords are never visible to the site owner.'));
+      setTimeout(() => email.focus(), 50);
     }
 
-    function chooser() {
+    /* ---------- this device only ---------- */
+    function local() {
       U.clear(card);
-      const list = S.profiles.list.slice().sort((a, b) => (b.last || b.created) - (a.last || a.created));
-      card.appendChild(h('div.signin__brand', h('span.brand__mark', 'ñ'), h('span', 'Repaso')));
-      card.appendChild(h('h1', list.length ? 'Who is studying?' : 'Welcome'));
+      const list = S.profiles.list.filter(p => !p.cloud).sort((a, b) => (b.last || b.created) - (a.last || a.created));
+      card.appendChild(brand());
+      card.appendChild(h('h1', list.length ? 'Who is studying?' : cloudOn ? 'This device only' : 'Welcome'));
       card.appendChild(h('p.muted', list.length ? 'Pick your profile, or add a new one.'
-        : 'A Spanish study tool for Capítulos 1 to 6: lessons, review, timed challenges and a final. Add your name to start.'));
+        : cloudOn ? 'A profile here stays in this browser. It will not follow you to another device.'
+          : 'A Spanish study tool for Capítulos 1 to 6: lessons, review, timed challenges and a final. Add your name to start.'));
       if (list.length) {
         card.appendChild(h('ul.profiles', list.map(p => h('li', h('button.profile', { type: 'button', onclick: () => open(p) },
           RP.avatar(p), h('span.profile__text', h('b', p.name), h('span.muted', 'Level ' + (p.level || 1) + ' · ' + U.fmt(Math.max(0, p.xp || 0)) + ' XP')),
@@ -46,15 +98,15 @@
         S.createProfile(n, pin.value);
         enter();
       };
-      const form = h('form.signin__form', { onsubmit: create, novalidate: true },
+      card.appendChild(h('form.signin__form', { onsubmit: create, novalidate: true },
         list.length ? h('h2', 'New profile') : null,
         h('label.signin__label', h('span', 'Name'), name),
         h('label.signin__label', h('span', 'PIN ', h('span.muted', '(optional, 4 digits)')), pin),
         err,
-        h('button.btn.btn--primary.btn--block', { type: 'submit' }, h('span', list.length ? 'Add profile' : 'Start studying')));
-      card.appendChild(form);
-      card.appendChild(h('p.muted.small', 'Profiles and progress are saved in this browser on this device. There is no account, email or password, and nothing is sent anywhere. A PIN only keeps other people on a shared computer out of your profile.'));
-      if (!list.length) setTimeout(() => name.focus(), 50);
+        h('button.btn.btn--primary.btn--block', { type: 'submit' }, h('span', list.length ? 'Add profile' : 'Start studying'))));
+      if (cloudOn) card.appendChild(h('div.signin__links', h('button.textlink', { type: 'button', onclick: () => account('in') }, UI.icon('left', 16), 'Sign in with an account instead')));
+      card.appendChild(h('p.muted.small', 'This profile is saved in this browser on this device only. Nothing is sent anywhere. A PIN only keeps other people on a shared computer out of your profile.'));
+      if (!list.length && !cloudOn) setTimeout(() => name.focus(), 50);
     }
 
     function open(p) {
@@ -70,18 +122,18 @@
       };
       const forget = function () {
         UI.confirm('Delete ' + p.name + '?', 'A forgotten PIN cannot be recovered, because nothing is stored outside this browser. Deleting the profile erases its progress on this device for good.', 'Delete profile', 'bad')
-          .then(function (yes) { if (yes) { S.deleteProfile(p.id); chooser(); } });
+          .then(function (yes) { if (yes) { S.deleteProfile(p.id); local(); } });
       };
       card.appendChild(h('div.signin__who', RP.avatar(p, 'lg'), h('h1', p.name)));
       card.appendChild(h('form.signin__form', { onsubmit: go, novalidate: true },
         h('label.signin__label', h('span', 'Enter your PIN'), pin), err,
         h('button.btn.btn--primary.btn--block', { type: 'submit' }, h('span', 'Unlock'))));
-      card.appendChild(h('div.signin__links', h('button.textlink', { type: 'button', onclick: chooser }, UI.icon('left', 16), 'Back'),
+      card.appendChild(h('div.signin__links', h('button.textlink', { type: 'button', onclick: local }, UI.icon('left', 16), 'Back'),
         h('button.textlink', { type: 'button', onclick: forget }, 'Forgot PIN')));
       setTimeout(() => pin.focus(), 50);
     }
 
-    chooser();
+    if (cloudOn) account('in'); else local();
     return null;
   };
 })(window.RP);

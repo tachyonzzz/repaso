@@ -39,6 +39,7 @@
       counters: {},   // lifetime counters used by achievements
       writing: [],    // saved writing answers
       arcade: {},     // last scope picked per arcade mode
+      savedAt: 0,     // last time anything changed (used to merge across devices)
       map: {},        // South America map: per-country right / wrong counts
       mapScope: 'all',
       last: null      // last unit studied
@@ -66,6 +67,8 @@
   // convenience lock, not real security: the data sits unencrypted in this browser.
   const pinHash = (salt, pin) => String(RP.util.hash(salt + ':' + pin + ':repaso'));
 
+  const stable = st => JSON.stringify(Object.assign({}, st, { savedAt: 0 }));
+  const num = (x, y) => Math.max(x || 0, y || 0);
   let timer = null;
   const S = RP.store = {
     state: fresh(),
@@ -137,6 +140,7 @@
         try { S.state = merge(fresh(), JSON.parse(raw)); }
         catch (e) { S.state = fresh(); }
       }
+      S._last = stable(S.state);
       return S.state;
     },
     save() {
@@ -150,7 +154,11 @@
         const done = st.mistakes.filter(m => m.fixed);
         st.mistakes = done.slice(-(Math.max(0, MISTAKE_CAP - open.length))).concat(open).slice(-MISTAKE_CAP);
       }
+      const cur = stable(st);
+      const changed = cur !== S._last;
+      if (changed) { st.savedAt = Date.now(); S._last = cur; }
       ls.set(DATA(p.id), JSON.stringify(st));
+      if (changed && p.cloud && RP.cloud) RP.cloud.pushSoon();
       if (p.xp !== st.xp) { p.xp = st.xp; p.level = levelOf(st.xp); p.last = Date.now(); S.saveProfiles(); }
     },
     saveSoon() {
@@ -166,6 +174,72 @@
       S.save();
     },
     exportText() { return JSON.stringify(S.state); },
+    normalize(data) { return merge(fresh(), data); },
+    // what is sent to the account: everything except the longest histories
+    cloudPayload() {
+      const st = Object.assign({}, S.state);
+      st.log = st.log.slice(-1500); st.writing = st.writing.slice(-15);
+      return st;
+    },
+    /* ---------- accounts: a signed-in cloud account gets a local cache profile ---------- */
+    useCloudProfile(uid, email) {
+      const id = 'c_' + uid;
+      let p = S.profiles.list.find(x => x.id === id);
+      if (!p) {
+        p = { id, name: (email || 'account').split('@')[0].slice(0, 24), pin: null, cloud: { uid, email }, created: Date.now(), xp: 0, level: 1, hue: S.profiles.list.length % 6 };
+        S.profiles.list.push(p);
+      }
+      S.profiles.current = id;
+      S.saveProfiles();
+      S.load();
+      return p;
+    },
+    dropLocal(id) {
+      ls.del(DATA(id));
+      S.profiles.list = S.profiles.list.filter(p => p.id !== id);
+      if (S.profiles.current === id) S.profiles.current = null;
+      S.saveProfiles();
+    },
+    // Combine two copies of one person's progress (this device and the account). The newer
+    // copy is the base; anything the older copy knows that is further along is kept.
+    mergeStates(a, b) {
+      const newer = (a.savedAt || 0) >= (b.savedAt || 0);
+      const n = newer ? a : b, o = newer ? b : a;
+      const out = merge(fresh(), JSON.parse(JSON.stringify(n)));
+      out.xp = num(n.xp, o.xp);
+      Object.keys(o.items || {}).forEach(function (k) { const x = out.items[k], y = o.items[k]; if (!x || (y.last || 0) > (x.last || 0)) out.items[k] = y; });
+      Object.keys(o.units || {}).forEach(function (k) {
+        const x = out.units[k], y = o.units[k];
+        if (!x) { out.units[k] = y; return; }
+        const ahead = y.level > x.level || (y.level === x.level && (y.lesson || 0) > (x.lesson || 0));
+        const keep = ahead ? Object.assign({}, y) : x;
+        keep.legend = !!(x.legend || y.legend); keep.plays = num(x.plays, y.plays);
+        const done = Object.assign({}, y.done || {}, x.done || {});
+        Object.keys(done).forEach(id => { done[id] = num((x.done || {})[id], (y.done || {})[id]); });
+        if (Object.keys(done).length) keep.done = done;
+        out.units[k] = keep;
+      });
+      Object.keys(o.chapters || {}).forEach(function (k) {
+        const x = out.chapters[k], y = o.chapters[k];
+        out.chapters[k] = x ? { testBest: num(x.testBest, y.testBest), testPassed: !!(x.testPassed || y.testPassed), reviews: num(x.reviews, y.reviews) } : y;
+      });
+      Object.keys(o.days || {}).forEach(function (k) { const x = out.days[k], y = o.days[k]; if (!x || (y.xp || 0) > (x.xp || 0)) out.days[k] = y; });
+      Object.keys(o.ach || {}).forEach(function (k) { out.ach[k] = out.ach[k] ? Math.min(out.ach[k], o.ach[k]) : o.ach[k]; });
+      ['bests', 'counters'].forEach(function (f) { Object.keys(o[f] || {}).forEach(function (k) { out[f][k] = out[f][k] == null ? o[f][k] : num(out[f][k], o[f][k]); }); });
+      out.streak.best = num(n.streak && n.streak.best, o.streak && o.streak.best);
+      if (o.streak && o.streak.last > (out.streak.last || '')) { out.streak.cur = o.streak.cur; out.streak.last = o.streak.last; }
+      const seenM = {}; const ms = [];
+      (n.mistakes || []).concat(o.mistakes || []).forEach(function (m) { const k = m.lid + '|' + m.t; if (seenM[k]) { seenM[k].fixed = seenM[k].fixed || m.fixed; } else { seenM[k] = Object.assign({}, m); ms.push(seenM[k]); } });
+      out.mistakes = ms.sort((x, y) => x.t - y.t).slice(-MISTAKE_CAP);
+      const seenL = {}; const logs = [];
+      (n.log || []).concat(o.log || []).forEach(function (e) { const k = e.t + '|' + e.lid; if (!seenL[k]) { seenL[k] = 1; logs.push(e); } });
+      out.log = logs.sort((x, y) => x.t - y.t).slice(-LOG_CAP);
+      const seenW = {}; out.writing = (n.writing || []).concat(o.writing || []).filter(w => (seenW[w.t] ? false : (seenW[w.t] = 1))).sort((x, y) => x.t - y.t).slice(-60);
+      Object.keys(o.map || {}).forEach(function (k) { if (!out.map[k]) out.map[k] = o.map[k]; });
+      out.created = Math.min(n.created || Date.now(), o.created || Date.now());
+      out.savedAt = Math.max(n.savedAt || 0, o.savedAt || 0);
+      return out;
+    },
     importText(text) {
       const data = JSON.parse(text);
       if (!data || typeof data !== 'object' || !data.items || !data.settings) throw new Error('Not a Repaso backup file');

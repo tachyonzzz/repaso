@@ -22,6 +22,13 @@ python3 -m http.server 8765
 node tools/validate.js
 ```
 
+## Accounts and saving
+
+- **Always on:** "this device only" profiles (a name and an optional PIN). Progress lives in that browser's localStorage and is never sent anywhere.
+- **Optional cloud accounts:** email and password sign-in, with progress copied to a free Supabase project a few seconds after each change and merged back in on sign-in, so a person can continue on another device. Off until `js/config.js` is filled in: follow `supabase/SETUP.md`.
+- Signing out of an account waits for the last save, then removes the local copy from that device.
+- `tools/mock-supabase.js` is a small local stand-in for testing the account flow without a real project.
+
 ## Data and privacy
 
-Profiles and progress are stored in the visitor's own browser (localStorage). Nothing is sent to a server, so progress does not follow a person to another device unless they save and restore a backup from Settings.
+With cloud accounts off, nothing leaves the browser. With them on, each person's email and progress document are stored in the Supabase project; row-level rules (`supabase/setup.sql`) let a person read and write only their own row.
