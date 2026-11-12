@@ -79,17 +79,6 @@
           return G.choice({ label: 'Which article goes with this noun?', text: '_____ ' + L.art.noun, lang: 'es', sub: L.enShow },
             { text: L.art.art, lang: 'es' }, wrong.map(a => ({ text: a, lang: 'es' })), { main: L.esMain, sayAfter: L.say, cols: 2 });
         } },
-      { id: 'category', tier: 2, skill: 'choice', w: 0.6, when: L => !!L.cat && L.ch.cats.length >= 3,
-        build(L) {
-          const outsiders = C.vocab.filter(x => x.ch === L.ch && x.cat && x.cat !== L.cat && !x.esAns.some(k => L.cat.keys.has(k)));
-          const wrong = [];
-          U.shuffle(outsiders).forEach(function (x) {
-            if (wrong.length < 3 && !wrong.some(w => C.conflict(w, x))) wrong.push(x);
-          });
-          if (wrong.length < 2) return null;
-          return G.choice({ label: 'Which one belongs in this group?', text: L.cat.label, lang: 'es', sub: L.cat.en },
-            esOpt(L), wrong.map(esOpt), { after: L.es + ' = ' + L.enShow, sayAfter: L.say });
-        } },
       { id: 'seq', tier: 2, skill: 'choice', w: 1.5,
         when: L => !!L.unit.ordered && L.unit.all.indexOf(L) < L.unit.ordered,
         build(L) {

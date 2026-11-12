@@ -94,7 +94,19 @@
     if (signedIn) UI.flushPending();
   };
 
+  // fade out the loading screen once fonts are in (never longer than 2.5 s, never a jarring flash)
+  function hideSplash() {
+    const splash = document.getElementById('splash');
+    if (!splash) return;
+    const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    Promise.race([fonts, new Promise(r => setTimeout(r, 2500))]).then(function () {
+      const wait = Math.max(0, 700 - (window.performance ? performance.now() : 0));
+      setTimeout(function () { splash.classList.add('is-out'); setTimeout(() => splash.remove(), 350); }, wait);
+    });
+  }
+
   function boot() {
+    hideSplash();
     RP.store.loadProfiles();
     RP.cloud.boot();
     const cur = RP.store.profile();

@@ -528,6 +528,10 @@ a.unit__main:hover .unit__title { text-decoration: underline; text-decoration-th
 .build__bank { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s3) var(--s2); }
 .build__slot { display: inline-flex; min-height: 50px; border-radius: 14px; }
 .build__slot.is-empty { background: var(--well); min-width: 56px; }
+.tile--drag { touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.tile--drag.is-dragging { opacity: 0.25; }
+.tile--ghost { position: fixed; left: 0; top: 0; z-index: 80; margin: 0; pointer-events: none; cursor: grabbing; background: var(--surface); box-shadow: 0 10px 0 var(--edge); }
+.build__caret { align-self: stretch; width: 4px; min-height: 46px; margin: 0 -2px; border-radius: 2px; background: var(--blue); }
 
 /* spelling */
 .spell { display: grid; gap: var(--s5); }
@@ -543,7 +547,8 @@ a.unit__main:hover .unit__title { text-decoration: underline; text-decoration-th
 
 /* flashcards */
 .flash { display: grid; gap: var(--s4); justify-items: stretch; }
-.card3d { height: 250px; padding: 0; border: 0; background: none; perspective: 1200px; }
+.card3d { height: 250px; padding: 0; border: 0; background: none; perspective: 1200px; cursor: pointer; border-radius: var(--r4); }
+.flash__hint { text-align: center; font-size: 14px; }
 .card3d__inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform 420ms cubic-bezier(.3, 1.2, .5, 1); }
 .card3d.is-flipped .card3d__inner { transform: rotateX(180deg); }
 .card3d__face { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: var(--s3); padding: var(--s5); backface-visibility: hidden; -webkit-backface-visibility: hidden;

@@ -11,8 +11,31 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Gabarito:wght@700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
+  <style>
+    /* loading screen: inline so it shows before anything else has downloaded */
+    #splash { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #F6F1E7; color: #1F1B16; font-family: system-ui, sans-serif; transition: opacity 0.3s ease; }
+    @media (prefers-color-scheme: dark) { #splash { background: #26221D; color: #FBF5E9; } }
+    #splash.is-out { opacity: 0; pointer-events: none; }
+    .splash__in { display: grid; justify-items: center; gap: 18px; }
+    .splash__mark { width: 76px; height: 76px; display: grid; place-items: center; padding-bottom: 6px; border-radius: 20px; background: #FFC42E; color: #1F1B16; border: 3px solid #1F1B16; box-shadow: 0 6px 0 #1F1B16; font: 900 48px/1 'Gabarito', system-ui, sans-serif; animation: splash-bob 1.1s ease-in-out infinite; }
+    .splash__name { font: 900 30px/1 'Gabarito', system-ui, sans-serif; letter-spacing: -0.02em; }
+    .splash__bar { width: 168px; height: 10px; border-radius: 999px; background: rgba(127, 117, 100, 0.28); overflow: hidden; }
+    .splash__bar i { display: block; width: 40%; height: 100%; border-radius: 999px; background: #FFC42E; animation: splash-slide 1s ease-in-out infinite; }
+    .splash__msg { font-size: 15px; opacity: 0.75; }
+    @keyframes splash-bob { 50% { transform: translateY(-6px); } }
+    @keyframes splash-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+    @media (prefers-reduced-motion: reduce) { .splash__mark, .splash__bar i { animation: none; } }
+  </style>
 </head>
 <body>
+  <div id="splash" role="status" aria-label="Loading">
+    <div class="splash__in">
+      <div class="splash__mark" aria-hidden="true">ñ</div>
+      <div class="splash__name">Repaso</div>
+      <div class="splash__bar" aria-hidden="true"><i></i></div>
+      <div class="splash__msg">Cargando…</div>
+    </div>
+  </div>
   <div id="app"></div>
   <noscript><p style="padding:24px;font-family:sans-serif">Repaso needs JavaScript turned on to run.</p></noscript>
 

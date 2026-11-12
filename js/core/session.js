@@ -45,11 +45,6 @@
   function leastSeen(Ls, n) {
     return U.shuffle(Ls).sort((a, b) => ((R.get(a.id) || {}).seen || 0) - ((R.get(b.id) || {}).seen || 0)).slice(0, n);
   }
-  function reviewExtras(unit, n) {
-    const now = Date.now();
-    const due = C.all.filter(L => L.unit !== unit && L.ch.n <= unit.ch.n && playable(L) && R.isDue(L.id, now));
-    return weightedSample(due, n).map(L => ex(L, R.naturalTier(L.id), 'review'));
-  }
 
   /* ---------- a level lesson ---------- */
   const TIERS = { 1: [1, 1, 1], 2: [1, 2, 2], 3: [2, 3, 3], 4: [3, 3, 3], 5: [3, 4, 4] };
@@ -85,7 +80,7 @@
       weightedSample(others, Math.min(3, others.length)).forEach(L => plans.push(ex(L, TIERS[level][0])));
     }
     const extras = leastSeen(P.extra(unit), EXTRA_COUNT[level]).map(L => ex(L, EXTRA_TIER[level]));
-    plans = spread(plans, extras.concat(reviewExtras(unit, level === 1 ? 1 : 2)));
+    plans = spread(plans, extras);   // a lesson only ever uses its own section; due items from elsewhere live in Review
     if (unit.guide && level === 1 && k === 0 && firstPlay) plans.unshift({ kind: 'guide', unit });
 
     return base('lesson', unit.title, 'Level ' + level + ' · ' + P.LEVEL_NAMES[level] + (chunks.length > 1 ? ' · lesson ' + (k + 1) + ' of ' + chunks.length : ''),
