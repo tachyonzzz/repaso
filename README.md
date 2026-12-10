@@ -26,6 +26,7 @@ node tools/validate.js
 
 - **Always on:** "this device only" profiles (a name and an optional PIN). Progress lives in that browser's localStorage and is never sent anywhere.
 - **Optional cloud accounts:** email and password sign-in, with progress copied to a free Supabase project a few seconds after each change and merged back in on sign-in, so a person can continue on another device. Off until `js/config.js` is filled in: follow `supabase/SETUP.md`.
+- **Class control panel:** `admin.html` shows every account's progress to people on the admins list (`supabase/admin.sql`).
 - Signing out of an account waits for the last save, then removes the local copy from that device.
 - `tools/mock-supabase.js` is a small local stand-in for testing the account flow without a real project.
 

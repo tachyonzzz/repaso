@@ -20,3 +20,18 @@ Notes
 - The anon key is meant to be public. It can only do what the rules in `setup.sql` allow.
 - Forgotten passwords: reset them from **Authentication > Users** in the dashboard. The site has no self-service reset yet.
 - Free Supabase projects pause after a week with no activity; open the dashboard and click **Restore** if that happens.
+
+## Class control panel
+
+`admin.html` (https://tachyonzzz.github.io/repaso/admin.html) lists every account with its progress: last day studied, streak, level, questions answered, course progress, words learned, final exam score, and per-chapter and per-unit detail. It is read-only and can download a CSV.
+
+1. Create your own account on the site if you have not already.
+2. In **SQL Editor > New query**, paste the whole of `supabase/admin.sql` and click **Run**.
+3. In a new query, run this with your email:
+
+   ```sql
+   insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';
+   ```
+4. Open `admin.html`. If you are signed in to Repaso in the same browser it opens straight away; otherwise sign in there.
+
+Only accounts in the `admins` table can load the panel. Students still see only their own progress.

@@ -1,0 +1,76 @@
+/* Repaso — class control panel (admin.html). Builds on the tokens and parts in app.css. */
+
+.adm { max-width: 1240px; margin: 0 auto; padding: var(--s5) var(--s4) var(--s7); display: grid; gap: var(--s5); }
+.adm__brand { display: flex; align-items: center; gap: var(--s3); }
+.adm__mark { width: 44px; height: 44px; display: grid; place-items: center; padding-bottom: 3px; border-radius: 12px; background: var(--brand); color: var(--on-fill); border: 2px solid var(--edge); box-shadow: 0 3px 0 var(--edge); font: 900 28px/1 var(--font-display); }
+.adm__name { font: 900 24px/1 var(--font-display); letter-spacing: -0.02em; }
+
+.adm__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s4); }
+.adm__who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.adm__who > .muted { font-size: 15px; margin-right: var(--s2); }
+
+.adm__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); }
+.adm__stat { padding: var(--s4); background: var(--surface); border: 2px solid var(--line); border-radius: var(--r3); display: grid; gap: var(--s1); }
+.adm__statval { font: 900 34px/1.1 var(--font-display); letter-spacing: -0.02em; }
+.adm__statsub { font-size: 14px; }
+
+.adm__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.adm__search { max-width: 340px; min-height: 46px; font-size: 17px; }
+.adm__stamp { font-size: 14px; margin-left: auto; }
+
+.adm__tablewrap { overflow-x: auto; background: var(--surface); border: 2px solid var(--edge); border-radius: var(--r3); box-shadow: 0 4px 0 var(--edge); }
+.adm__table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.adm__table th { text-align: left; padding: 0; border-bottom: 2px solid var(--line); background: var(--well); white-space: nowrap; }
+.adm__sort { width: 100%; padding: var(--s3) var(--s4); background: none; border: 0; font: 700 13px/1.2 var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink2); text-align: left; cursor: pointer; }
+.adm__sort:hover, .adm__sort.is-on { color: var(--ink); }
+.adm__sort:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+.adm__table td { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); white-space: nowrap; vertical-align: middle; }
+.adm__row { cursor: pointer; }
+.adm__row:hover td { background: var(--bg); }
+.adm__row.is-open td { background: var(--brand-soft); border-bottom-color: transparent; }
+.adm__who-btn { display: grid; gap: 2px; padding: 0; background: none; border: 0; text-align: left; cursor: pointer; }
+.adm__who-btn:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; border-radius: 4px; }
+.adm__nm { font: 700 16px/1.2 var(--font-display); }
+.adm__em { font-size: 13px; color: var(--ink2); }
+.adm__prog { min-width: 150px; }
+.adm__prog .meter { display: inline-block; width: 90px; vertical-align: middle; margin-right: var(--s2); }
+.adm__empty { padding: var(--s6) var(--s4); text-align: center; }
+
+.adm__detailrow > td { padding: 0; background: var(--brand-soft); white-space: normal; }
+.adm__detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding: var(--s2) var(--s4) var(--s5); }
+.adm__detail h3 { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink2); margin-bottom: var(--s2); }
+.adm__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s2) var(--s4); }
+.adm__facts dt { font-size: 13px; color: var(--ink2); }
+.adm__facts dd { font: 700 15px/1.3 var(--font-display); }
+
+.adm__daysbox { padding: var(--s3) var(--s4); background: var(--surface); border-radius: var(--r2); border: 2px solid var(--line); }
+.adm__days { display: grid; grid-template-columns: repeat(14, 1fr); gap: 6px; align-items: end; height: 84px; }
+.adm__day { display: grid; justify-items: center; align-content: end; gap: 4px; height: 100%; }
+.adm__day i { display: block; width: 100%; max-width: 28px; border-radius: 4px 4px 2px 2px; background: var(--ink); }
+.adm__day span { font-size: 11px; color: var(--ink3); }
+
+.adm__chs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s3); }
+.adm__ch { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); align-content: start; padding: var(--s3) var(--s4); background: var(--surface); border: 2px solid var(--line); border-radius: var(--r2); }
+.adm__chhead { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.adm__chhead strong { font: 800 17px/1.2 var(--font-display); }
+.adm__line { display: grid; grid-template-columns: 64px 1fr 40px; align-items: center; gap: var(--s2); font-size: 14px; }
+.adm__line > span:last-child { text-align: right; font-weight: 700; }
+.adm__units { grid-template-columns: minmax(0, 1fr); list-style: none; margin: var(--s1) 0 0; padding: var(--s2) 0 0; border-top: 1px solid var(--line); display: grid; gap: 4px; font-size: 14px; }
+.adm__units li { display: flex; justify-content: space-between; gap: var(--s3); }
+.adm__units li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm__lv { flex: none; font: 700 12px/1.6 var(--font-display); padding: 0 var(--s2); border-radius: 999px; background: var(--well); color: var(--ink3); }
+.adm__lv.is-going { background: var(--blue-soft); color: var(--ink); }
+.adm__lv.is-done { background: var(--ok-soft); color: var(--ok-ink); }
+
+.adm__writing { display: grid; gap: var(--s2); }
+.adm__w { margin: 0; padding: var(--s3) var(--s4); background: var(--surface); border-left: 4px solid var(--brand); border-radius: var(--r1); display: grid; gap: var(--s1); }
+.adm__wmeta { display: flex; justify-content: space-between; gap: var(--s3); font-size: 13px; }
+.adm__w p { line-height: 1.5; }
+
+.adm__code { display: block; margin-top: var(--s3); padding: var(--s3); background: var(--well); border-radius: var(--r1); font: 13px/1.5 ui-monospace, Menlo, monospace; color: var(--ink); white-space: pre-wrap; word-break: break-all; user-select: all; }
+
+.adm__loading { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: var(--s3); }
+.adm__spin { width: 168px; height: 10px; border-radius: 999px; background: var(--well); overflow: hidden; }
+.adm__spin i { display: block; width: 40%; height: 100%; border-radius: 999px; background: var(--brand); animation: adm-slide 1s ease-in-out infinite; }
+@keyframes adm-slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+@media (prefers-reduced-motion: reduce) { .adm__spin i { animation: none; } }
