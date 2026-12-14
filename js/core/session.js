@@ -197,6 +197,59 @@
       { requeue: false, adapt: false, test: true, chapters: C.chapters.map(c => c.id), ctx: S.ctx({ noCards: true }) });
   };
 
+  /* Cram: a timed run for the night before the final. It never runs dry: the player asks for
+     another batch whenever the queue gets short. Batches start with past mistakes and weak
+     spots, then sweep every chapter in turn so a long session covers the whole course, and
+     questions get harder as the clock runs down. Time only counts while the page is open. */
+  S.CRAM = [10, 30, 60, 120, 300];
+  S.cram = function (minutes) {
+    minutes = S.CRAM.indexOf(minutes) >= 0 ? minutes : 30;
+    const all = C.scope(C.chapters.map(c => c.id)).filter(playable);
+    const byCh = C.chapters.map(ch => all.filter(L => L.ch === ch));
+    const used = new Set();
+    let round = 0, chi = 0;
+    const fresh = function (Ls, n) {
+      let left = Ls.filter(L => !used.has(L.id));
+      if (left.length < n) { Ls.forEach(L => used.delete(L.id)); left = Ls.slice(); }   // whole pool seen: start a new pass
+      return weightedSample(left, n);
+    };
+    const tierFor = function (L, frac) {
+      const t = R.naturalTier(L.id) + (frac > 0.66 ? 1 : 0);
+      return U.clamp(t, frac < 0.2 ? 2 : 3, 4);
+    };
+    const refill = function (frac) {
+      frac = frac || 0;
+      let pick = [];
+      if (round === 0) {
+        P.openMistakes().slice(0, minutes <= 10 ? 10 : 8).forEach(m => { const L = C.byId[m.lid]; if (L && playable(L)) pick.push([L, 'mistake']); });
+        P.weakest(8).filter(playable).forEach(L => pick.push([L, 'review']));
+      } else if (round % 3 === 0) {
+        P.weakest(6).filter(playable).forEach(L => pick.push([L, 'review']));
+      }
+      // short sessions stay on the shakiest material; longer ones sweep chapter by chapter
+      const n = Math.max(6, 24 - pick.length);
+      if (minutes <= 10) fresh(all, n).forEach(L => pick.push([L, '']));
+      else {
+        for (let k = 0; k < n; k++) {
+          const L = fresh(byCh[chi % byCh.length], 1)[0];
+          chi++;
+          if (L) pick.push([L, '']);
+        }
+      }
+      const seen = new Set();
+      pick = pick.filter(p => !seen.has(p[0].id) && seen.add(p[0].id));
+      pick.forEach(p => used.add(p[0].id));
+      let plans = U.shuffle(pick.map(p => ex(p[0], tierFor(p[0], frac), p[1])));
+      const words = pick.map(p => p[0]).filter(L => L.type === 'vocab');
+      if (words.length >= 4 && frac < 0.85) plans.splice(Math.floor(plans.length / 2), 0, { kind: 'match', Ls: words.slice(0, 6) });
+      round++;
+      return plans;
+    };
+    const label = minutes < 60 ? minutes + '-minute cram' : (minutes / 60) + '-hour cram';
+    return base('cram', label, 'All chapters · timed', refill(0),
+      { chapters: C.chapters.map(c => c.id), minutes, timeLimit: minutes * 60e3, refill, breakEvery: minutes >= 60 ? 25 * 60e3 : 0, ctx: S.ctx({ noCards: true }) });
+  };
+
   S.custom = function (opts) {
     let pool = [];
     if (opts.units && opts.units.length) opts.units.forEach(function (uid) { const u = C.unitById[uid]; if (u) pool = pool.concat(P.core(u), P.extra(u)); });

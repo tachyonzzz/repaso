@@ -10,6 +10,27 @@
   const ALIAS = { unit: 'learn', '': 'learn' };
   const FOCUS = { play: 1, results: 1, arcade: 1, map: 1 };
 
+  /* ---------- what's new: shown once on each device after an update ---------- */
+  const NEWS = {
+    id: '2026-12-final',
+    title: 'New for the final',
+    items: [
+      ['clock', 'Last-minute cram sessions', 'Timed 10-minute, 30-minute, 1-hour, 2-hour and 5-hour sessions in the Final tab. Mistakes and weak spots come first, then every chapter.'],
+      ['pin', 'Find the capital', 'A new map test: you get a capital city and tap its dot on the map.'],
+      ['flag', 'Map of Central America', 'Guatemala to Panamá, with the same study, find and capital tests as South America.']
+    ]
+  };
+  const seen = k => { try { return window.localStorage.getItem(k); } catch (e) { return '1'; } };
+  const mark = k => { try { window.localStorage.setItem(k, NEWS.id); } catch (e) { /* storage blocked */ } };
+  let newsOpen = false;
+  function showNews() {
+    if (newsOpen || seen('repaso.news') === NEWS.id || !RP.store.profile() || document.body.classList.contains('is-focus') || document.querySelector('.modal-back')) return;
+    newsOpen = true;
+    const body = h('ul.news', NEWS.items.map(n => h('li', h('span.news__ic', UI.icon(n[0], 20)), h('div', h('b', n[1]), h('p', n[2])))));
+    UI.modal({ title: NEWS.title, body, actions: [{ label: 'Later', value: false }, { label: 'Open Final', kind: 'primary', value: true }],
+      onclose: function (go) { newsOpen = false; mark('repaso.news'); if (go) RP.go('final'); } });
+  }
+
   RP.go = function (name) {
     if (location.hash === '#/' + name) RP.render();
     else location.hash = '#/' + name;
@@ -52,7 +73,8 @@
       h('a.brand', { href: '#/learn', 'aria-label': 'Repaso home' }, h('span.brand__mark', 'ñ'), h('span', 'Repaso')),
       NAV.map(function (n) {
         return h('a.nav__item' + (n[0] === active ? '.is-on' : ''), { href: '#/' + n[0], 'aria-current': n[0] === active ? 'page' : null },
-          UI.icon(n[2], 22), h('span', n[1]), n[0] === 'review' && due ? h('span.nav__count', { title: due + ' due' }, due > 99 ? '99+' : String(due)) : null);
+          UI.icon(n[2], 22), h('span', n[1]), n[0] === 'review' && due ? h('span.nav__count', { title: due + ' due' }, due > 99 ? '99+' : String(due)) : null,
+          n[0] === 'final' && active !== 'final' && seen('repaso.news.final') !== NEWS.id ? h('span.nav__new', 'New') : null);
       }),
       h('div.side__foot',
         who ? h('div.side__who', RP.avatar(who), h('b', who.name), h('button.textlink', { type: 'button', onclick: RP.signOut, title: 'Sign out or switch profile' }, who.cloud ? 'Sign out' : 'Switch')) : null,
@@ -83,6 +105,8 @@
         const s = shell(ALIAS[screen] || screen);
         app.appendChild(s.el);
         unmount = RP.screens[screen](s.view, arg) || null;
+        if (screen === 'final') mark('repaso.news.final');
+        setTimeout(showNews, 600);
       }
     } catch (e) {
       console.error(e);

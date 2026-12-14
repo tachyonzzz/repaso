@@ -169,6 +169,13 @@
       if (score >= 80 && !(st().counters.finalPass > 0)) { RP.store.count('finalPass'); out.bonus += 80; out.notes.push({ text: 'Final practice exam passed', xp: 80 }); }
       else if (improved && score >= 80) { out.bonus += 15; out.notes.push({ text: 'New best final practice score', xp: 15 }); }
       out.test = { score, passed: score >= 80, best: st().bests.final, improved };
+    } else if (session.kind === 'cram') {
+      const got = RP.store.best('cram' + session.minutes, sum.right);
+      if (got === 'beat') out.bests.push('Most correct answers in a ' + session.title.toLowerCase());
+      if (sum.ms >= session.timeLimit - 2000) {
+        const bonus = Math.min(150, Math.round(session.minutes / 2));
+        out.bonus += bonus; out.notes.push({ text: 'Finished the full ' + session.title.toLowerCase(), xp: bonus });
+      }
     } else if (session.kind === 'review') {
       RP.store.chapter(session.chapter.id).reviews++;
     } else if (session.kind === 'reading' || session.kind === 'writing') {

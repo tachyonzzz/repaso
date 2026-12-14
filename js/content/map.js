@@ -1,11 +1,11 @@
-/* South America map data for the Final tab.
+/* Map data for the Final tab: South America and Central America.
    Borders are stored once as shared segments of [longitude, latitude] points, and each
    country is a ring of segments ("-name" walks a segment backwards). Neighbours therefore
    always meet exactly. The outlines are simplified for a study map, not for navigation. */
 (function (RP) {
   'use strict';
 
-  const SEG = {
+  const SA_SEG = {
     // --- north-west ---
     coCarib: [[-77.4, 8.7], [-76.8, 8.0], [-76.3, 8.9], [-75.6, 9.5], [-75.5, 10.6], [-74.8, 11.1], [-74.2, 11.3], [-73.3, 11.3], [-72.2, 12.2], [-71.7, 12.4], [-71.1, 12.1], [-71.3, 11.85]],
     coPanama: [[-77.4, 8.7], [-77.2, 7.9], [-77.9, 7.2]],
@@ -54,7 +54,7 @@
   const TDF_CL = [[-68.6, -52.8], [-69.6, -52.85], [-70.4, -53.1], [-70.4, -53.7], [-70.0, -54.2], [-71.0, -54.3], [-70.3, -55.0], [-68.6, -54.9]];
   const TDF_AR = [[-68.6, -52.8], [-68.0, -53.3], [-67.6, -53.9], [-66.3, -54.5], [-65.2, -54.65], [-65.3, -54.95], [-66.8, -55.0], [-68.6, -54.9]];
 
-  const COUNTRIES = [
+  const SA_COUNTRIES = [
     { id: 've', es: 'Venezuela', names: ['Venezuela'], capital: 'Caracas', caps: ['Caracas'], capAt: [[-66.9, 10.5]], center: [-66.2, 7.4], spanish: true,
       ring: ['veCoast', '-bVeGy', '-bVeBr', '-bCoVe'] },
     { id: 'co', es: 'Colombia', names: ['Colombia'], capital: 'Bogotá', caps: ['Bogotá'], capAt: [[-74.1, 4.7]], center: [-73.4, 3.6], spanish: true,
@@ -86,44 +86,109 @@
       ring: ['srCoast', 'bSrGf', '-bSrBr', '-bGySr'] }
   ];
   // shown on the map for context, never asked: it is a territory of France, not a country
-  const TERRITORIES = [{ id: 'gf', es: 'Guayana Francesa', ring: ['gfCoast', '-bGfBr', '-bSrGf'] }];
+  const SA_TERRITORIES = [{ id: 'gf', es: 'Guayana Francesa', note: 'a territory of France, not a country', ring: ['gfCoast', '-bGfBr', '-bSrGf'] }];
 
-  const W = 460, H = 692;
-  const project = p => [Math.round((p[0] + 82.5) * 9.4 * 10) / 10, Math.round((13.2 - p[1]) * 10 * 10) / 10];
-  function ringPoints(ring) {
-    let pts = [];
-    ring.forEach(function (name) {
-      const rev = name[0] === '-';
-      const seg = SEG[rev ? name.slice(1) : name];
-      if (!seg) throw new Error('map: unknown segment ' + name);
-      const part = rev ? seg.slice().reverse() : seg;
-      // consecutive segments share their end point: skip the duplicate
-      pts = pts.concat(pts.length && pts[pts.length - 1][0] === part[0][0] && pts[pts.length - 1][1] === part[0][1] ? part.slice(1) : part);
-    });
-    return pts;
-  }
-  const toPath = pts => 'M' + pts.map(p => project(p).join(' ')).join('L') + 'Z';
-  function pathFor(c) {
-    return toPath(ringPoints(c.ring)) + (c.extra || []).map(toPath).join('');
-  }
 
-  RP.mapData = {
-    W, H, project,
-    countries: COUNTRIES.map(c => Object.assign({}, c, { d: pathFor(c), at: project(c.center), capXY: c.capAt.map(project) })),
-    territories: TERRITORIES.map(t => Object.assign({}, t, { d: pathFor(t) })),
-    // used by tools/validate.js: every ring must close on itself through shared end points
-    check() {
-      const bad = [];
-      COUNTRIES.concat(TERRITORIES).forEach(function (c) {
-        for (let i = 0; i < c.ring.length; i++) {
-          const a = c.ring[i], b = c.ring[(i + 1) % c.ring.length];
-          const segA = SEG[a.replace('-', '')], segB = SEG[b.replace('-', '')];
-          const endA = a[0] === '-' ? segA[0] : segA[segA.length - 1];
-          const startB = b[0] === '-' ? segB[segB.length - 1] : segB[0];
-          if (endA[0] !== startB[0] || endA[1] !== startB[1]) bad.push(c.id + ': ' + a + ' does not meet ' + b);
-        }
-      });
-      return bad;
-    }
+  /* ---------- Central America ---------- */
+  const CA_SEG = {
+    // México's border with Guatemala and Belize
+    bMxGt: [[-92.23, 14.54], [-92.15, 15.07], [-91.73, 16.07], [-90.44, 16.07], [-90.44, 16.41], [-91.0, 16.9], [-91.44, 17.25], [-90.98, 17.25], [-90.98, 17.82], [-89.15, 17.82]],
+    bMxBz: [[-89.15, 17.82], [-88.85, 17.9], [-88.55, 18.3], [-88.3, 18.48]],
+    mxEdge: [[-88.3, 18.48], [-88.0, 18.75], [-92.8, 18.75], [-92.8, 14.95], [-92.23, 14.54]],
+    // Belize and Guatemala
+    bzCoast: [[-88.3, 18.48], [-88.1, 18.15], [-88.2, 17.6], [-88.25, 17.1], [-88.35, 16.5], [-88.6, 16.2], [-88.9, 15.9]],
+    bBzGt: [[-89.15, 17.82], [-89.15, 15.9], [-88.9, 15.9]],
+    gtCarib: [[-88.9, 15.9], [-88.6, 15.7], [-88.2, 15.72]],
+    bGtHn: [[-88.2, 15.72], [-88.7, 15.35], [-89.15, 15.07], [-89.2, 14.6], [-89.35, 14.42]],
+    bGtSv: [[-89.35, 14.42], [-89.6, 14.2], [-90.1, 13.73]],
+    gtPac: [[-90.1, 13.73], [-91.0, 13.95], [-91.8, 14.25], [-92.23, 14.54]],
+    // El Salvador and Honduras
+    bSvHn: [[-89.35, 14.42], [-88.8, 14.15], [-88.2, 13.95], [-87.75, 13.85], [-87.8, 13.4]],
+    svCoast: [[-87.8, 13.4], [-87.9, 13.15], [-88.5, 13.2], [-89.3, 13.48], [-89.8, 13.52], [-90.1, 13.73]],
+    hnCarib: [[-88.2, 15.72], [-87.6, 15.85], [-86.8, 15.78], [-86.0, 16.0], [-85.0, 15.95], [-84.3, 15.8], [-83.75, 15.3], [-83.15, 15.0]],
+    bHnNi: [[-83.15, 15.0], [-83.9, 14.85], [-84.7, 14.7], [-85.2, 14.35], [-86.0, 14.05], [-86.7, 13.3], [-86.9, 13.25], [-87.3, 12.98]],
+    hnFonseca: [[-87.3, 12.98], [-87.5, 13.2], [-87.8, 13.4]],
+    // Nicaragua and Costa Rica
+    niCarib: [[-83.15, 15.0], [-83.4, 14.4], [-83.2, 14.0], [-83.5, 13.0], [-83.55, 12.4], [-83.7, 11.6], [-83.65, 10.93]],
+    bNiCr: [[-83.65, 10.93], [-84.2, 10.8], [-84.7, 11.08], [-85.6, 11.2], [-85.7, 11.08]],
+    niPac: [[-85.7, 11.08], [-86.2, 11.6], [-86.7, 12.1], [-87.2, 12.5], [-87.67, 12.92], [-87.3, 12.98]],
+    crCarib: [[-82.56, 9.57], [-83.03, 9.99], [-83.4, 10.4], [-83.65, 10.93]],
+    crPac: [[-85.7, 11.08], [-85.9, 10.6], [-85.65, 9.9], [-85.1, 9.6], [-84.8, 10.0], [-84.6, 9.6], [-84.0, 9.3], [-83.6, 8.75], [-83.7, 8.4], [-83.3, 8.4], [-82.9, 8.03]],
+    bCrPa: [[-82.9, 8.03], [-82.8, 8.4], [-82.95, 9.0], [-82.6, 9.5], [-82.56, 9.57]],
+    // Panamá and the edge of Colombia
+    paCarib: [[-82.56, 9.57], [-82.2, 9.3], [-81.6, 8.95], [-80.8, 8.9], [-79.9, 9.35], [-79.5, 9.6], [-78.5, 9.4], [-77.8, 8.8], [-77.4, 8.7]],
+    bPaCo: [[-77.4, 8.7], [-77.2, 7.9], [-77.9, 7.2]],
+    paPac: [[-77.9, 7.2], [-78.2, 7.6], [-78.4, 8.3], [-79.0, 8.8], [-79.5, 8.95], [-80.1, 8.6], [-80.5, 8.2], [-80.0, 7.5], [-80.4, 7.2], [-80.9, 7.6], [-81.2, 7.8], [-81.7, 8.1], [-82.3, 8.2], [-82.9, 8.03]],
+    coEdge: [[-77.4, 8.7], [-76.8, 8.0], [-76.5, 8.35], [-76.5, 6.85], [-77.7, 6.85], [-77.9, 7.2]]
   };
+  const CA_COUNTRIES = [
+    { id: 'gt', es: 'Guatemala', names: ['Guatemala'], capital: 'Ciudad de Guatemala', caps: ['Ciudad de Guatemala', 'la Ciudad de Guatemala', 'Guatemala', 'Guatemala City'],
+      capAt: [[-90.51, 14.63]], center: [-90.3, 15.6], spanish: true, ring: ['bMxGt', 'bBzGt', 'gtCarib', 'bGtHn', 'bGtSv', 'gtPac'] },
+    { id: 'bz', es: 'Belice', names: ['Belice', 'Belize'], capital: 'Belmopán', caps: ['Belmopán'], capAt: [[-88.77, 17.25]], center: [-88.7, 16.9], spanish: false,
+      note: 'Belize speaks English, so it is not on your nationalities list. Its capital is Belmopán, not Belize City.', ring: ['bzCoast', '-bBzGt', 'bMxBz'] },
+    { id: 'sv', es: 'El Salvador', names: ['El Salvador', 'Salvador'], capital: 'San Salvador', caps: ['San Salvador'], capAt: [[-89.19, 13.69]], center: [-88.85, 13.78], spanish: true,
+      ring: ['bSvHn', 'svCoast', '-bGtSv'] },
+    { id: 'hn', es: 'Honduras', names: ['Honduras'], capital: 'Tegucigalpa', caps: ['Tegucigalpa'], capAt: [[-87.21, 14.07]], center: [-86.6, 14.85], spanish: true,
+      ring: ['hnCarib', 'bHnNi', 'hnFonseca', '-bSvHn', '-bGtHn'] },
+    { id: 'ni', es: 'Nicaragua', names: ['Nicaragua'], capital: 'Managua', caps: ['Managua'], capAt: [[-86.25, 12.13]], center: [-85.0, 12.9], spanish: true,
+      ring: ['niCarib', 'bNiCr', 'niPac', '-bHnNi'] },
+    { id: 'cr', es: 'Costa Rica', names: ['Costa Rica'], capital: 'San José', caps: ['San José'], capAt: [[-84.08, 9.93]], center: [-84.2, 10.2], spanish: true,
+      ring: ['crCarib', 'bNiCr', 'crPac', 'bCrPa'] },
+    { id: 'pa', es: 'Panamá', names: ['Panamá'], capital: 'Ciudad de Panamá', caps: ['Ciudad de Panamá', 'la Ciudad de Panamá', 'Panamá', 'Panama City'],
+      capAt: [[-79.52, 9.03]], center: [-80.6, 8.55], spanish: true, ring: ['paCarib', 'bPaCo', 'paPac', 'bCrPa'] }
+  ];
+  const CA_TERRITORIES = [
+    { id: 'mx', es: 'México', note: 'part of North America, not on this test', ring: ['bMxGt', 'bMxBz', 'mxEdge'] },
+    { id: 'co', es: 'Colombia', note: 'part of South America', ring: ['-bPaCo', 'coEdge'] }
+  ];
+
+  /* ---------- shared builder ---------- */
+  function region(def) {
+    const SEG = def.seg, project = def.project;
+    function ringPoints(ring) {
+      let pts = [];
+      ring.forEach(function (name) {
+        const rev = name[0] === '-';
+        const seg = SEG[rev ? name.slice(1) : name];
+        if (!seg) throw new Error('map: unknown segment ' + name);
+        const part = rev ? seg.slice().reverse() : seg;
+        // consecutive segments share their end point: skip the duplicate
+        pts = pts.concat(pts.length && pts[pts.length - 1][0] === part[0][0] && pts[pts.length - 1][1] === part[0][1] ? part.slice(1) : part);
+      });
+      return pts;
+    }
+    const toPath = pts => 'M' + pts.map(p => project(p).join(' ')).join('L') + 'Z';
+    const pathFor = c => toPath(ringPoints(c.ring)) + (c.extra || []).map(toPath).join('');
+    return {
+      id: def.id, name: def.name, en: def.en, W: def.W, H: def.H, project, wide: !!def.wide, hit: def.hit,
+      countries: def.countries.map(c => Object.assign({ capNames: [c.capital] }, c, { d: pathFor(c), at: project(c.center), capXY: c.capAt.map(project) })),
+      territories: def.territories.map(t => Object.assign({}, t, { d: pathFor(t) })),
+      // used by tools/validate.js: every ring must close on itself through shared end points
+      check() {
+        const bad = [];
+        def.countries.concat(def.territories).forEach(function (c) {
+          for (let i = 0; i < c.ring.length; i++) {
+            const a = c.ring[i], b = c.ring[(i + 1) % c.ring.length];
+            const segA = SEG[a.replace('-', '')], segB = SEG[b.replace('-', '')];
+            if (!segA || !segB) { bad.push(c.id + ': unknown segment near ' + a); continue; }
+            const endA = a[0] === '-' ? segA[0] : segA[segA.length - 1];
+            const startB = b[0] === '-' ? segB[segB.length - 1] : segB[0];
+            if (endA[0] !== startB[0] || endA[1] !== startB[1]) bad.push(c.id + ': ' + a + ' does not meet ' + b);
+          }
+        });
+        return bad;
+      }
+    };
+  }
+
+  // Bolivia's two capitals are separate dots, so "find the capital" names one of them
+  SA_COUNTRIES.find(c => c.id === 'bo').capNames = ['La Paz', 'Sucre'];
+
+  RP.maps = {
+    sa: region({ id: 'sa', name: 'América del Sur', en: 'South America', W: 460, H: 692, hit: 20, seg: SA_SEG, countries: SA_COUNTRIES, territories: SA_TERRITORIES,
+      project: p => [Math.round((p[0] + 82.5) * 9.4 * 10) / 10, Math.round((13.2 - p[1]) * 10 * 10) / 10] }),
+    ca: region({ id: 'ca', name: 'Centroamérica', en: 'Central America', W: 635, H: 476, hit: 26, wide: true, seg: CA_SEG, countries: CA_COUNTRIES, territories: CA_TERRITORIES,
+      project: p => [Math.round((p[0] + 92.8) * 38.96 * 10) / 10, Math.round((18.75 - p[1]) * 40 * 10) / 10] })
+  };
+  RP.mapData = RP.maps.sa;
 })(window.RP);

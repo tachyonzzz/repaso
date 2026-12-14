@@ -1,6 +1,6 @@
 # Repaso
 
-A Spanish study tool for Capítulos 1 to 6: levelled lessons, spaced-repetition review, timed challenges, a cumulative final with a South America map, and per-person profiles.
+A Spanish study tool for Capítulos 1 to 6: levelled lessons, spaced-repetition review, timed challenges, a cumulative final with timed cram sessions (10 minutes to 5 hours) and maps of South and Central America, and per-person profiles.
 
 It is a static site with no build step and no server. Open `index.html`, or serve the folder:
 

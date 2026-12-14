@@ -27,6 +27,8 @@
     clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5v4.6l3 1.8-1 1.7-4-2.4V7h2Z"/>',
     crown: '<path d="M3 8.5 7.5 12 12 5l4.5 7L21 8.5 19 19H5L3 8.5Z"/>',
     medal: '<path d="M7.5 13.5 6 22l6-3.2 6 3.2-1.5-8.5H7.5Z"/><circle cx="12" cy="9" r="7"/>',
+    pin: '<path fill-rule="evenodd" d="M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2Zm0 4.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/>',
+    bell: '<path d="M12 2a6 6 0 0 0-6 6v4.5L4 16v1.5h16V16l-2-3.5V8a6 6 0 0 0-6-6Z"/><path d="M9.5 19.5a2.5 2.5 0 0 0 5 0h-5Z"/>',
     target: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12Zm0 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/>',
     left: '<path d="M11 5 4 12l7 7M4 12h16" ' + S + ' stroke-width="2.8"/>',
     right: '<path d="M13 5l7 7-7 7M20 12H4" ' + S + ' stroke-width="2.8"/>',

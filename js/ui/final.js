@@ -1,39 +1,75 @@
 /* Repaso — the Final tab: everything from every chapter in one place, a practice exam,
-   and the South America map (find each country, name it, name its capital). */
+   timed cram sessions, and the maps of South and Central America (find each country, find
+   each capital, name them). */
 (function (RP) {
   'use strict';
   const U = RP.util, h = U.h, UI = RP.ui, C = RP.content, G = RP.game, S = RP.session, P = RP.progress, PL = RP.play;
   const st = () => RP.store.state;
-  const M = () => RP.mapData;
+  const regionId = () => (st().mapRegion === 'ca' ? 'ca' : 'sa');
+  const M = () => RP.maps[regionId()];
 
   const MODES = [
     { id: 'study', name: 'Study the map', icon: 'book', blurb: 'Tap any country to see its name and capital.' },
     { id: 'find', name: 'Find the country', icon: 'target', blurb: 'You get a name. Tap the right place on the map.', unit: 'found first try' },
+    { id: 'findcap', name: 'Find the capital', icon: 'pin', blurb: 'You get a capital city. Tap its dot on the map.', unit: 'found first try' },
     { id: 'capitals', name: 'Name the capital', icon: 'pencil', blurb: 'A country lights up with its name. Type its capital.', unit: 'capitals' },
     { id: 'test', name: 'Full map test', icon: 'medal', blurb: 'A country lights up with no name. Type the country and its capital.', unit: 'points' }
   ];
+  const CRAM = {
+    10: ['10 min', 'Quick hit', 'Your mistakes and weakest items, then the shakiest of the rest.'],
+    30: ['30 min', 'Focused', 'Weak spots first, then a sweep across all six chapters.'],
+    60: ['1 hour', 'Full sweep', 'Every chapter in turn, harder as the clock runs down. A break at 25 and 50 minutes.'],
+    120: ['2 hours', 'Deep review', 'About two passes over the course at recall level. A break every 25 minutes.'],
+    300: ['5 hours', 'Marathon', 'The whole course several times over, spaced and mixed. A break every 25 minutes.']
+  };
   const scopeId = () => (st().mapScope === 'es' ? 'es' : 'all');
   const scopeList = () => (scopeId() === 'es' ? M().countries.filter(c => c.spanish) : M().countries);
-  const bestKey = mode => 'map:' + mode + ':' + scopeId();
+  // South America keeps its original keys so earlier scores still count
+  const modeKey = mode => (regionId() === 'ca' ? 'ca-' : '') + mode;
+  const bestKey = mode => 'map:' + modeKey(mode) + ':' + scopeId();
+  const spanishCount = () => M().countries.filter(c => c.spanish).length;
 
   /* ================= the map itself ================= */
   function buildMap(opts) {
     opts = opts || {};
     const data = M();
-    const wrap = h('div.smap' + (opts.small ? '.smap--small' : ''));
-    let svg = '<svg viewBox="0 0 ' + data.W + ' ' + data.H + '" role="group" aria-label="Map of South America">';
-    data.territories.forEach(function (t) { svg += '<path class="smap__terr" d="' + t.d + '"><title>' + t.es + ' (a territory of France, not a country)</title></path>'; });
+    const wrap = h('div.smap' + (opts.small ? '.smap--small' : '') + (data.wide ? '.smap--wide' : '') + (opts.onCap ? '.smap--caps' : ''));
+    let svg = '<svg viewBox="0 0 ' + data.W + ' ' + data.H + '" role="group" aria-label="Map of ' + data.en + '">';
+    data.territories.forEach(function (t) { svg += '<path class="smap__terr" d="' + t.d + '"><title>' + t.es + ' (' + t.note + ')</title></path>'; });
     data.countries.forEach(function (c) {
-      svg += '<path class="smap__c" data-id="' + c.id + '" d="' + c.d + '"' + (opts.small ? '' : ' tabindex="0" role="button" aria-label="A country on the map"') + '></path>';
+      svg += '<path class="smap__c" data-id="' + c.id + '" d="' + c.d + '"' + (opts.small || opts.onCap ? '' : ' tabindex="0" role="button" aria-label="A country on the map"') + '></path>';
     });
     svg += '<g class="smap__caps">';
-    data.countries.forEach(function (c) { c.capXY.forEach(function (p) { svg += '<circle class="smap__cap" data-id="' + c.id + '" cx="' + p[0] + '" cy="' + p[1] + '" r="4.5"></circle>'; }); });
+    data.countries.forEach(function (c) {
+      c.capXY.forEach(function (p, k) {
+        svg += '<circle class="smap__cap" data-id="' + c.id + '" data-k="' + k + '" cx="' + p[0] + '" cy="' + p[1] + '" r="' + (opts.onCap ? 6.5 : 4.5) + '"' +
+          (opts.onCap ? ' tabindex="0" role="button" aria-label="A capital city"' : '') + '></circle>';
+      });
+    });
     svg += '</g><g class="smap__pin" style="display:none"><circle r="15"></circle><circle r="5"></circle></g></svg>';
     wrap.innerHTML = svg;
     const paths = {};
     Array.prototype.forEach.call(wrap.querySelectorAll('.smap__c'), p => { paths[p.getAttribute('data-id')] = p; });
     const pin = wrap.querySelector('.smap__pin');
+    const svgEl = wrap.querySelector('svg');
+    // capital mode: the nearest visible dot within reach of the tap counts, so small dots are easy to hit
+    const nearestCap = function (e) {
+      if (!svgEl.getScreenCTM || e.clientX == null) return null;
+      const pt = svgEl.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svgEl.getScreenCTM().inverse());
+      let best = null, bestD = data.hit || 20;
+      Array.prototype.forEach.call(wrap.querySelectorAll('.smap__cap.is-on'), function (d) {
+        const dist = Math.hypot(d.cx.baseVal.value - p.x, d.cy.baseVal.value - p.y);
+        if (dist <= bestD) { bestD = dist; best = d; }
+      });
+      return best;
+    };
     const pick = function (e) {
+      if (opts.onCap) {
+        const dot = e.type === 'keydown' ? (e.target.closest && e.target.closest('.smap__cap')) : nearestCap(e);
+        opts.onCap(dot ? dot.getAttribute('data-id') : null, dot ? +dot.getAttribute('data-k') : 0);
+        return;
+      }
       const t = e.target.closest ? e.target.closest('.smap__c') : null;
       if (t && opts.onPick) opts.onPick(t.getAttribute('data-id'));
     };
@@ -44,10 +80,11 @@
       paint(id, cls) { const p = paths[id]; if (p) p.setAttribute('class', 'smap__c' + (cls ? ' ' + cls : '')); },
       clear(keep) { Object.keys(paths).forEach(id => { if (!keep || !keep[id]) paths[id].setAttribute('class', 'smap__c'); }); },
       label(id, text) { if (paths[id]) paths[id].setAttribute('aria-label', text); },
-      pin(id) {
+      pin(id, k) {
         const c = data.countries.find(x => x.id === id);
         if (!c) { pin.style.display = 'none'; return; }
-        pin.style.display = ''; pin.setAttribute('transform', 'translate(' + c.at[0] + ' ' + c.at[1] + ')');
+        const at = k != null ? c.capXY[k] : c.at;
+        pin.style.display = ''; pin.setAttribute('transform', 'translate(' + at[0] + ' ' + at[1] + ')');
       },
       caps(ids) {
         Array.prototype.forEach.call(wrap.querySelectorAll('.smap__cap'), function (d) { d.classList.toggle('is-on', ids === true || (ids && ids.indexOf(d.getAttribute('data-id')) >= 0)); });
@@ -67,7 +104,13 @@
     const row = (icon, title, sub, btn) => h('li.unit', h('div.unit__main', h('span.unit__badge', UI.icon(icon, 22)),
       h('span.unit__text', h('span.unit__title', title), h('span.unit__en', sub))), btn);
 
-    const scopeSeg = h('div.seg', { role: 'group', 'aria-label': 'Which countries' }, [['all', 'All 12 countries'], ['es', '9 Spanish-speaking']].map(function (o) {
+    const regionSeg = h('div.seg', { role: 'group', 'aria-label': 'Which map' }, Object.keys(RP.maps).map(function (id) {
+      const on = regionId() === id;
+      const b = h('button.seg__btn' + (on ? '.is-on' : ''), { type: 'button', 'aria-pressed': on ? 'true' : 'false' }, RP.maps[id].name);
+      b.addEventListener('click', function () { st().mapRegion = id; RP.store.save(); RP.render(); });
+      return b;
+    }));
+    const scopeSeg = h('div.seg', { role: 'group', 'aria-label': 'Which countries' }, [['all', 'All ' + M().countries.length + ' countries'], ['es', spanishCount() + ' Spanish-speaking']].map(function (o) {
       const b = h('button.seg__btn' + (scopeId() === o[0] ? '.is-on' : ''), { type: 'button', 'aria-pressed': scopeId() === o[0] ? 'true' : 'false' }, o[1]);
       b.addEventListener('click', function () { st().mapScope = o[0]; RP.store.save(); RP.render(); });
       return b;
@@ -77,7 +120,7 @@
     preview.caps(true);
 
     root.appendChild(h('div.page',
-      h('header.pagehead', h('h1', 'Final'), h('p.muted', 'Everything from Capítulos 1 to 6 in one place, plus the map of South America.')),
+      h('header.pagehead', h('h1', 'Final'), h('p.muted', 'Everything from Capítulos 1 to 6 in one place, timed cram sessions, and the maps of South and Central America.')),
       h('section.card.overview.overview--final',
         h('div.overview__lvl', UI.ring(strength, Math.round(strength * 100) + '%', 84),
           h('div', h('p.eyebrow', 'Memory strength'), h('p.big', 'All chapters'), h('p.muted', 'How well the whole course is sticking'))),
@@ -85,12 +128,20 @@
           h('div', h('dt', 'Sections at level 3 or higher'), h('dd', solid + ' of ' + units)),
           h('div', h('dt', 'Chapter tests passed'), h('dd', passed + ' of ' + C.chapters.length)),
           h('div', h('dt', 'Best final practice exam'), h('dd', bests.final != null ? bests.final + '%' : 'Not taken')),
-          h('div', h('dt', 'Best full map test'), h('dd', bests['map:test:all'] != null ? bests['map:test:all'] + ' of 24' : 'Not taken')))),
+          h('div', h('dt', 'Best South America map test'), h('dd', bests['map:test:all'] != null ? bests['map:test:all'] + ' of 24' : 'Not taken')),
+          h('div', h('dt', 'Best Central America map test'), h('dd', bests['map:ca-test:all'] != null ? bests['map:ca-test:all'] + ' of 14' : 'Not taken')))),
       h('section.card', h('h2', 'Where each chapter stands'),
         h('ul.chrows', chStats.map(x => h('li', h('a.chrows__name', { href: '#/learn/' + x.c.id }, h('b', x.c.title), h('span.muted', x.c.name)), UI.tierBar(x.s.tiers),
           h('span.chrows__n', x.s.testPassed ? h('span.chip.chip--good', x.s.testBest + '%') : h('span.muted', x.s.testBest ? x.s.testBest + '%' : 'no test'))))),
         UI.tierLegend(P.totals().tiers),
         h('p.muted.small', 'The chip on the right is your best chapter test score. Open a chapter to work on it.')),
+      h('section.card', { id: 'cram' }, h('h2', 'Last-minute cram'),
+        h('p.muted', 'Timed sessions for the night before the final. Pick how long you have. Past mistakes and weak spots come first, then every chapter in turn, and the questions get harder as time runs down. The clock stops on breaks and when you are away from the page, and everything you answer saves as you go, so you can stop at any time.'),
+        h('ul.cramgrid', S.CRAM.map(function (m) {
+          const info = CRAM[m], best = bests['cram' + m];
+          return h('li', h('button', { type: 'button', onclick: () => PL.start(S.cram(m)), 'aria-label': 'Start the ' + info[0] + ' cram session' },
+            h('b', info[0]), h('i', info[1]), h('span', info[2]), best != null ? h('i', 'Best: ' + best + ' correct') : null));
+        }))),
       h('section.card', h('h2', 'Practice everything'), h('ol.units',
         row('layers', 'Cumulative review', 'Forty questions from all six chapters, shakiest items first. Misses come back until you get them.',
           UI.btn('Start', { small: true, kind: 'primary', onclick: () => PL.start(S.mixed(C.chapters, 40)) })),
@@ -102,8 +153,9 @@
           UI.btn('Practice', { small: true, disabled: weak < 3, onclick: () => PL.start(S.weak()) })))),
       h('section.card.mapcard',
         h('div.mapcard__text',
-          h('h2', 'El mapa de América del Sur'),
-          h('p.muted', 'Name every country in South America and its capital. Start by studying, then test yourself.'),
+          h('h2', 'Los mapas'),
+          h('p.muted', 'Name every country and its capital. Start by studying, then test yourself.'),
+          h('h3.label', 'Map'), regionSeg,
           h('h3.label', 'Countries'), scopeSeg,
           h('ol.units', MODES.map(function (m) {
             const best = bests[bestKey(m.id)];
@@ -111,7 +163,7 @@
             return row(m.icon, m.name, m.blurb + (m.unit && best != null ? ' Best: ' + best + ' of ' + max + '.' : ''),
               UI.btn(m.id === 'study' ? 'Open' : 'Start', { small: true, kind: m.id === 'test' ? 'primary' : null, onclick: () => RP.go('map/' + m.id), aria: m.name }));
           }))),
-        h('div.mapcard__map', { 'aria-hidden': 'true' }, preview.el))));
+        h('div.mapcard__map' + (M().wide ? '.mapcard__map--wide' : ''), { 'aria-hidden': 'true' }, preview.el))));
     return null;
   };
 
@@ -134,12 +186,12 @@
     const leave = () => { location.hash = '#/final'; };
     const fill = h('div.bar__fill');
     const panel = h('div.mapgame__panel');
-    const map = buildMap({ onPick: id => { if (onPick) onPick(id); } });
-    let onPick = null;
-    root.appendChild(h('div.mapgame',
+    let onPick = null, onCap = null;
+    const map = buildMap(mode.id === 'findcap' ? { onCap: (id, k) => { if (onCap) onCap(id, k); } } : { onPick: id => { if (onPick) onPick(id); } });
+    root.appendChild(h('div.mapgame' + (M().wide ? '.mapgame--wide' : ''),
       h('header.play__top', UI.btn('', { kind: 'ghost', icon: 'x', aria: 'Back to Final', onclick: leave }),
         mode.id === 'study' ? h('p.mapgame__title', h('b', mode.name)) : h('div.bar', { role: 'progressbar', 'aria-label': 'Progress' }, fill)),
-      h('p.play__title', h('b', 'América del Sur'), ' · ' + mode.name + ' · ' + (scopeId() === 'es' ? '9 Spanish-speaking countries' : 'all 12 countries')),
+      h('p.play__title', h('b', M().name), ' · ' + mode.name + ' · ' + (scopeId() === 'es' ? spanishCount() + ' Spanish-speaking countries' : 'all ' + M().countries.length + ' countries')),
       h('div.mapgame__body', h('div.mapgame__map', map.el), panel)));
     const setPanel = function () { U.clear(panel); Array.prototype.forEach.call(arguments, k => U.append(panel, k)); };
     const inScope = id => list.some(c => c.id === id);
@@ -167,7 +219,8 @@
         h('button.chipbtn', { type: 'button', onclick: () => show(c.id) }, c.es)));
       onPick = show;
       setPanel(h('p.eyebrow', 'Study'), h('h2', 'Tap a country'),
-        h('p.muted', 'The dots mark capital cities. The gray area on the north coast is Guayana Francesa, a territory of France, so it is not on the test.'), chipList(),
+        h('p.muted', regionId() === 'ca' ? 'The dots mark capital cities. The gray land at the edges is México and Colombia, which are not on this test.'
+          : 'The dots mark capital cities. The gray area on the north coast is Guayana Francesa, a territory of France, so it is not on the test.'), chipList(),
         h('div.btnrow', UI.btn('Test me', { kind: 'primary', icon: 'right', onclick: () => RP.go('map/test') })));
       return function () { alive = false; RP.speech.stop(); };
     }
@@ -185,7 +238,7 @@
 
     function finish() {
       if (!alive) return;
-      const out = G.finishMap(mode.id, scopeId(), score, maxScore);
+      const out = G.finishMap(modeKey(mode.id), scopeId(), score, maxScore);
       map.pin(null); map.caps(true);
       queue.forEach(c => map.paint(c.id, missed.indexOf(c) >= 0 ? 'is-wrong' : 'is-right'));
       fill.style.width = '100%';
@@ -195,7 +248,7 @@
         out.best === 'first' ? null : out.best === 'beat' ? h('p', h('span.chip.chip--good', 'New personal best')) : h('p.muted', 'Your best: ' + st().bests[bestKey(mode.id)] + ' of ' + maxScore),
         out.xp ? h('p', h('span.chip', '+' + out.xp + ' XP')) : null,
         missed.length ? h('div', h('h3.label', 'Worth another look'),
-          h('ul.wordlist', missed.map(c => h('li', UI.audio(c.es), h('span.es', { lang: 'es' }, c.es), h('span.en', { lang: 'es' }, capLine(c)))))) : null,
+          h('ul.wordlist', missed.map(c => h('li', UI.audio(c.es), h('span.es', { lang: 'es' }, c.es), h('span.en', { lang: 'es' }, mode.id === 'findcap' ? c.capNames[want[c.id] || 0] : capLine(c)))))) : null,
         h('div.btnrow', UI.btn('Done', { onclick: leave }), UI.btn('Try again', { kind: 'primary', icon: 'loop', onclick: () => RP.render() })));
       RP.sfx('done');
       if (perfect) UI.confetti();
@@ -242,6 +295,56 @@
           setTimeout(() => { if (alive && !done[id]) map.paint(id, ''); }, 650);
           if (tries >= 2) map.pin(c.id);
         }
+      };
+      ask();
+      return function () { alive = false; RP.speech.stop(); };
+    }
+
+    /* ----- find the capital ----- */
+    const want = {};
+    if (mode.id === 'findcap') {
+      let tries = 0, busy = false;
+      const msg = h('p.arc__flash');
+      queue.forEach(c => { want[c.id] = U.int(c.capNames.length); });
+      map.caps(list.map(c => c.id));
+      const ask = function () {
+        if (i >= queue.length) return finish();
+        const c = queue[i], name = c.capNames[want[c.id]];
+        tries = 0; busy = false;
+        map.pin(null);
+        msg.className = 'arc__flash'; msg.textContent = '';
+        setPanel(counter(), h('p.ex__label', 'Find this capital on the map'),
+          h('div.intro__word', UI.audio(name), h('span', { lang: 'es' }, name)),
+          h('p.muted', 'Tap its dot.'), msg,
+          h('div.btnrow', UI.btn('Show me', { kind: 'ghost', onclick: () => { if (!busy) { tries = 9; map.pin(c.id, want[c.id]); if (missed.indexOf(c) < 0) missed.push(c); } } })));
+        paintProgress();
+        RP.speech.say(name);
+      };
+      onCap = function (id, k) {
+        if (busy || i >= queue.length) return;
+        const c = queue[i];
+        if (!id) { msg.className = 'arc__flash is-bad'; msg.textContent = 'Tap one of the dots.'; return; }
+        if (id === c.id && k === want[c.id]) {
+          busy = true;
+          const first = tries === 0;
+          if (first) score++;
+          record(c, 'c', first);
+          done[id] = true;
+          map.paint(id, first ? 'is-right' : 'is-late'); map.pin(null);
+          RP.sfx(first ? 'pair' : 'tap');
+          msg.className = 'arc__flash is-ok'; msg.textContent = (first ? 'Correct: ' : 'There it is: ') + c.capNames[k] + ', ' + c.es;
+          i++;
+          setTimeout(() => { if (alive) ask(); }, 800);
+          return;
+        }
+        tries++;
+        if (missed.indexOf(c) < 0) missed.push(c);
+        const other = byId(id);
+        RP.sfx('bad');
+        msg.className = 'arc__flash is-bad';
+        msg.textContent = id === c.id ? 'That is ' + other.capNames[k] + ', the other capital of ' + other.es + '.' : 'That is ' + other.capNames[k] + ', the capital of ' + other.es + '.';
+        if (!done[id]) { map.paint(id, 'is-wrong'); setTimeout(() => { if (alive && !done[id]) map.paint(id, ''); }, 650); }
+        if (tries >= 2) map.pin(c.id, want[c.id]);
       };
       ask();
       return function () { alive = false; RP.speech.stop(); };

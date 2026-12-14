@@ -14,7 +14,8 @@
     PL.state = {
       queue: session.plans.slice(), i: 0, total: session.plans.filter(countable).length, cleared: 0,
       firstTotal: 0, firstRight: 0, misses: 0, combo: 0, maxCombo: 0, xp: 0, t0: Date.now(),
-      missed: [], recent: [], fixed: 0, ups: 0, met: 0, failed: false, score: 0
+      missed: [], recent: [], fixed: 0, ups: 0, met: 0, failed: false, score: 0,
+      active: 0, nextBreak: session.breakEvery || 0   // timed sessions: time counted while studying
     };
     PL.from = /^#\/(play|results)/.test(location.hash) ? ((PL.last && PL.last.from) || '#/learn') : (location.hash || '#/learn');
     RP.go('play');
@@ -25,6 +26,10 @@
     const session = PL.session, st = PL.state;
     if (!session || !st) { RP.go('learn'); return null; }
     let cur = null, phase = 'answer', ready = false, alive = true;
+    const timed = !!session.timeLimit;
+    const AWAY = 3 * 60e3;   // no taps or keys for this long: the clock stops until they come back
+    let paused = false, lastTick = Date.now(), lastAct = Date.now(), ticker = null;
+    const clockEl = timed ? h('div.play__clock', { role: 'timer', 'aria-label': 'Time left' }) : null;
 
     const fill = h('div.bar__fill');
     const comboEl = h('div.play__combo', { hidden: true });
@@ -36,8 +41,8 @@
     const el = h('div.play',
       h('header.play__top',
         UI.btn('', { kind: 'ghost', icon: 'x', aria: 'Leave session', onclick: quit }),
-        h('div.bar', { role: 'progressbar', 'aria-label': 'Session progress' }, fill),
-        comboEl),
+        h('div.bar', { role: 'progressbar', 'aria-label': timed ? 'Time used' : 'Session progress' }, fill),
+        comboEl, clockEl),
       h('p.play__title', h('b', session.title), session.sub ? ' · ' + session.sub : ''),
       body, foot);
     root.appendChild(el);
@@ -52,7 +57,53 @@
       const acc = U.sum(st.recent) / st.recent.length;
       return acc >= 0.875 ? 1 : acc <= 0.5 ? -1 : 0;
     }
+    /* ----- the clock for timed sessions ----- */
+    function tick() {
+      const now = Date.now();
+      const away = now - lastAct > AWAY;
+      if (!paused && !away && !document.hidden) st.active += now - lastTick;
+      lastTick = now;
+      if (!clockEl) return;
+      const left = Math.max(0, session.timeLimit - st.active);
+      clockEl.textContent = paused ? 'Paused' : away ? 'Paused while you are away' : left > 0 ? U.clock(left) + ' left' : 'Time is up: finish this one';
+      clockEl.classList.toggle('is-low', left > 0 && left <= 60e3);
+      fill.style.width = Math.round(100 * Math.min(1, st.active / session.timeLimit)) + '%';
+    }
+    const onVis = function () { if (document.hidden) tick(); else lastTick = Date.now(); };
+    const onAct = function () { if (Date.now() - lastAct > AWAY) lastTick = Date.now(); lastAct = Date.now(); };
+    if (timed) {
+      ticker = setInterval(tick, 1000);
+      document.addEventListener('visibilitychange', onVis);
+      document.addEventListener('pointerdown', onAct, true);
+      document.addEventListener('keydown', onAct, true);
+    }
+    function stopClock() {
+      if (!timed) return;
+      tick();
+      clearInterval(ticker);
+      document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('pointerdown', onAct, true);
+      document.removeEventListener('keydown', onAct, true);
+    }
+    function showBreak() {
+      paused = true; tick();
+      const done = Math.round(st.active / 60e3);
+      const el = h('div.cram-break',
+        h('p.eyebrow', 'Break'),
+        h('h2', done + ' minutes done'),
+        h('p.muted', 'Stand up, drink some water and look away from the screen for five minutes. The clock is paused until you press Keep going.'),
+        st.firstTotal ? h('p', U.plural(st.firstTotal, 'question') + ' so far, ' + U.pct(st.firstRight, st.firstTotal) + '% right on the first try.') : null);
+      cur = { plan: { kind: 'break' }, ex: { type: 'break', untracked: true, noXp: true }, widget: { el, passive: true, check() {}, reveal() {} }, t0: Date.now() };
+      phase = 'answer'; ready = true;
+      U.clear(body); body.appendChild(h('section.ex', el));
+      foot.className = 'play__foot'; msg.hidden = true;
+      skipBtn.hidden = true; mainBtn.hidden = false; mainBtn.disabled = false;
+      mainBtn.className = 'btn btn--primary'; mainBtn.lastChild.textContent = 'Keep going';
+      mainBtn.focus();
+    }
+
     function paintProgress() {
+      if (timed) { tick(); comboEl.hidden = st.combo < 3; if (st.combo >= 3) { U.clear(comboEl); comboEl.appendChild(UI.icon('flame', 18)); comboEl.appendChild(h('b', String(st.combo))); } return; }
       fill.style.width = Math.round(100 * Math.min(1, st.cleared / Math.max(1, st.total))) + '%';
       comboEl.hidden = st.combo < 3;
       if (st.combo >= 3) { U.clear(comboEl); comboEl.appendChild(UI.icon('flame', 18)); comboEl.appendChild(h('b', String(st.combo))); }
@@ -60,6 +111,12 @@
 
     function next() {
       if (!alive) return;
+      if (timed) {
+        tick();
+        if (st.active >= session.timeLimit) return finish();
+        if (session.breakEvery && st.active >= st.nextBreak) { st.nextBreak += session.breakEvery; if (session.timeLimit - st.active > 5 * 60e3) return showBreak(); }
+        if (st.queue.length - st.i < 4) st.queue = st.queue.concat(session.refill(st.active / session.timeLimit));
+      }
       if (st.failed || st.i >= st.queue.length) return finish();
       const plan = st.queue[st.i];
       let ex = null;
@@ -205,6 +262,7 @@
     function advance() {
       if (!cur) return;
       RP.speech.stop();
+      if (cur.plan.kind === 'break') { paused = false; lastTick = lastAct = Date.now(); cur = null; return next(); }
       if (cur.widget.passive) resolve(cur.plan);
       st.i++;
       cur = null;
@@ -213,7 +271,8 @@
 
     function finish() {
       alive = false;
-      const sum = { total: st.firstTotal, right: st.firstRight, ms: Date.now() - st.t0, maxCombo: st.maxCombo, xp: st.xp, failed: st.failed, fixed: st.fixed, score: st.score };
+      stopClock();
+      const sum = { total: st.firstTotal, right: st.firstRight, ms: timed ? st.active : Date.now() - st.t0, maxCombo: st.maxCombo, xp: st.xp, failed: st.failed, fixed: st.fixed, score: st.score };
       const before = G.level().n;
       const out = G.finish(session, sum);
       if (session.arcade) {
@@ -228,8 +287,12 @@
     }
 
     function quit() {
-      const leave = function () { alive = false; RP.speech.stop(); RP.store.save(); PL.session = null; PL.state = null; location.hash = PL.from && !/^#\/(play|results)/.test(PL.from) ? PL.from : '#/learn'; };
+      const leave = function () { alive = false; stopClock(); RP.speech.stop(); RP.store.save(); PL.session = null; PL.state = null; location.hash = PL.from && !/^#\/(play|results)/.test(PL.from) ? PL.from : '#/learn'; };
       if (!st.firstTotal) return leave();
+      if (timed) {
+        UI.confirm('End this cram session now?', 'You will see your results. Everything you answered is already saved.', 'End session', 'bad').then(yes => { if (yes && alive) finish(); });
+        return;
+      }
       UI.confirm('Leave this session?', 'Your answers so far are saved, but the session will not count as finished.', 'Leave', 'bad').then(yes => { if (yes) leave(); });
     }
 
@@ -251,7 +314,7 @@
     document.addEventListener('keydown', onKey);
     PL.peek = () => (cur ? { ex: cur.ex, phase } : null); // read-only hook used by automated walkthroughs
     next();
-    return function unmount() { alive = false; document.removeEventListener('keydown', onKey); RP.speech.stop(); };
+    return function unmount() { alive = false; stopClock(); document.removeEventListener('keydown', onKey); RP.speech.stop(); };
   };
 
   /* ================= results ================= */
@@ -269,6 +332,7 @@
       case 'review': return S.chapterReview(session.chapter);
       case 'test': return S.test(session.chapter);
       case 'final': return S.final();
+      case 'cram': return S.cram(session.minutes);
       case 'custom': return S.custom(session.opts);
       case 'survival': return RP.arcade.survivalSession(session.chapters);
       default: return null;
@@ -287,6 +351,7 @@
     else if (session.kind === 'test' || session.kind === 'final') { head = out.test.passed ? (session.kind === 'final' ? 'Final practice passed: ' : 'Test passed: ') + out.test.score + '%' : 'Not yet: ' + out.test.score + '%'; party = out.test.passed; }
     else if (session.kind === 'survival') head = 'Survival: ' + sum.right + ' correct';
     else if (session.kind === 'writing') head = 'Writing saved';
+    else if (session.kind === 'cram') head = sum.ms >= session.timeLimit - 2000 ? 'Cram session complete' : 'Cram session saved';
     else if (acc === 100 && sum.total >= 5) { head = 'No mistakes'; party = true; }
     else if (acc >= 90) head = 'Strong session';
     else if (acc >= 70) head = 'Solid progress';
@@ -311,6 +376,8 @@
       session.kind === 'test' || session.kind === 'final' ? h('p.muted', out.test.passed ? 'Best score so far: ' + out.test.best + '%.' : 'You need 80% to pass. Review what you missed and try again.') : null,
       session.kind === 'legend' && sum.failed ? h('p.muted', 'A legendary run allows 3 mistakes. Practice the section and try again.') : null,
       session.kind === 'survival' ? h('p.muted', 'Your best for these chapters: ' + out.arcadeBest + ' correct.') : null,
+      session.kind === 'cram' ? h('p.muted', sum.ms >= session.timeLimit - 2000 ? 'Everything you answered is saved in your memory schedule. Get some sleep: it locks in what you studied.'
+        : 'You stopped with ' + U.clock(session.timeLimit - sum.ms) + ' left. Everything you answered is saved.') : null,
       ledger,
       notes.length ? h('ul.bonus', notes.map(n => h('li', UI.icon('star', 16), h('span', n.text), n.xp ? h('b', '+' + n.xp + ' XP') : null))) : null,
       h('div.levelrow', h('span.levelrow__n', 'Level ' + lvl.n), UI.meter(lvl.pct, 'meter--brand'), h('span.muted', U.fmt(lvl.into) + ' / ' + U.fmt(lvl.span) + ' XP')));

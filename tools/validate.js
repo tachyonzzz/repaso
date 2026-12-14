@@ -137,13 +137,31 @@ console.log('  ' + sessions + ' sessions, ' + steps + ' steps realised; ' + less
 
 /* ---------- map: every country outline must close through shared border points ---------- */
 console.log('\nMap');
-const mapBad = RP.mapData.check();
-mapBad.forEach(b => fail('map ring: ' + b));
-RP.mapData.countries.forEach(function (c) {
-  if (!c.d || /NaN/.test(c.d)) fail('map path broken: ' + c.id);
-  if (!c.caps.length || !c.names.length) fail('map answers missing: ' + c.id);
+Object.keys(RP.maps).forEach(function (rid) {
+  const R0 = RP.maps[rid];
+  const mapBad = R0.check();
+  mapBad.forEach(b => fail('map ring (' + rid + '): ' + b));
+  R0.countries.forEach(function (c) {
+    if (!c.d || /NaN/.test(c.d)) fail('map path broken: ' + rid + ' ' + c.id);
+    if (!c.caps.length || !c.names.length) fail('map answers missing: ' + rid + ' ' + c.id);
+    if (c.capNames.length !== c.capXY.length) fail('map capital dots and names differ: ' + rid + ' ' + c.id);
+    c.capNames.forEach(n => { if (!RP.answer.es(n, c.caps, {}).ok) fail('map capital name not accepted as an answer: ' + rid + ' ' + n); });
+    if (!RP.answer.es(c.es, c.names, {}).ok) fail('map country name not accepted: ' + rid + ' ' + c.es);
+  });
+  console.log('  ' + R0.name + ': ' + R0.countries.length + ' countries, ' + R0.countries.filter(c => c.spanish).length + ' Spanish-speaking, ' + (mapBad.length ? mapBad.length + ' broken rings' : 'all outlines close'));
 });
-console.log('  ' + RP.mapData.countries.length + ' countries, ' + RP.mapData.countries.filter(c => c.spanish).length + ' Spanish-speaking, ' + (mapBad.length ? mapBad.length + ' broken rings' : 'all outlines close'));
+
+/* ---------- cram sessions: every length builds, refills and realises ---------- */
+console.log('\nCram sessions');
+S.CRAM.forEach(function (m) {
+  const s = S.cram(m);
+  let plans = s.plans.slice(), made = 0;
+  for (let k = 0; k < 6; k++) plans = plans.concat(s.refill((k + 1) / 7));
+  const chs = new Set();
+  plans.forEach(function (plan) { const e = S.realize(s, plan, 0); if (!e) fail('cram ' + m + ' plan did not realise'); else made++; if (plan.L) chs.add(plan.L.ch.id); });
+  if (m >= 30 && chs.size < C.chapters.length) fail('cram ' + m + ' misses chapters: ' + chs.size);
+  console.log('  ' + s.title + ': ' + made + ' questions from ' + chs.size + ' chapters over 7 batches');
+});
 
 /* ---------- 4. writing models pass their own checklists ---------- */
 console.log('\nWriting prompts');
