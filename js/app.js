@@ -12,13 +12,15 @@
 
   /* ---------- what's new: shown once on each device after an update ---------- */
   const NEWS = {
-    id: '2026-12-final',
+    id: '2026-12-final-max',
     title: 'New for the final',
     items: [
+      ['medal', 'Max review', 'Every word and grammar point from all six chapters. Anything you miss keeps coming back until you get it right twice in a row, and your place saves so you can stop and pick it up later.'],
       ['clock', 'Last-minute cram sessions', 'Timed 10-minute, 30-minute, 1-hour, 2-hour and 5-hour sessions in the Final tab. Mistakes and weak spots come first, then every chapter.'],
       ['pin', 'Find the capital', 'A new map test: you get a capital city and tap its dot on the map.'],
       ['flag', 'Map of Central America', 'Guatemala to Panamá, with the same study, find and capital tests as South America.']
-    ]
+    ],
+    signoff: 'Good luck studying for the final!'
   };
   const seen = k => { try { return window.localStorage.getItem(k); } catch (e) { return '1'; } };
   const mark = k => { try { window.localStorage.setItem(k, NEWS.id); } catch (e) { /* storage blocked */ } };
@@ -26,7 +28,8 @@
   function showNews() {
     if (newsOpen || seen('repaso.news') === NEWS.id || !RP.store.profile() || document.body.classList.contains('is-focus') || document.querySelector('.modal-back')) return;
     newsOpen = true;
-    const body = h('ul.news', NEWS.items.map(n => h('li', h('span.news__ic', UI.icon(n[0], 20)), h('div', h('b', n[1]), h('p', n[2])))));
+    const body = h('div.news-wrap', h('ul.news', NEWS.items.map(n => h('li', h('span.news__ic', UI.icon(n[0], 20)), h('div', h('b', n[1]), h('p', n[2]))))),
+      NEWS.signoff ? h('p.news__signoff', NEWS.signoff) : null);
     UI.modal({ title: NEWS.title, body, actions: [{ label: 'Later', value: false }, { label: 'Open Final', kind: 'primary', value: true }],
       onclose: function (go) { newsOpen = false; mark('repaso.news'); if (go) RP.go('final'); } });
   }
