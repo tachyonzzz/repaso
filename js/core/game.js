@@ -176,6 +176,16 @@
         const bonus = Math.min(150, Math.round(session.minutes / 2));
         out.bonus += bonus; out.notes.push({ text: 'Finished the full ' + session.title.toLowerCase(), xp: bonus });
       }
+    } else if (session.kind === 'max') {
+      const run = st().maxRun || { left: [], total: session.total0, misses: 0 };
+      const complete = !run.left.length;
+      out.max = { complete, total: run.total, done: run.total - run.left.length, misses: run.misses || 0 };
+      if (complete) {
+        RP.store.count('maxDone');
+        out.bonus += 200; out.notes.push({ text: 'Max review finished: the whole course', xp: 200 });
+        RP.store.best('maxMisses', run.misses || 0, true);
+        st().maxRun = null;
+      }
     } else if (session.kind === 'review') {
       RP.store.chapter(session.chapter.id).reviews++;
     } else if (session.kind === 'reading' || session.kind === 'writing') {

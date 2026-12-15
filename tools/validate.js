@@ -163,6 +163,30 @@ S.CRAM.forEach(function (m) {
   console.log('  ' + s.title + ': ' + made + ' questions from ' + chs.size + ' chapters over 7 batches');
 });
 
+/* ---------- max review: covers every playable item once, and every plan realises ---------- */
+console.log('\nMax review');
+(function () {
+  RP.store.state.maxRun = null;
+  const s = S.max();
+  const all = C.all.filter(L => L.type === 'vocab' || L.type === 'cell' || L.type === 'sent' || L.type === 'dialog');
+  const want = new Set(all.filter(L => !L.vos || RP.store.state.settings.vosotros).map(L => L.id));
+  const got = new Set(s.plans.map(p => p.L.id));
+  if (got.size !== s.plans.length) fail('max review repeats an item in its first pass');
+  want.forEach(id => { if (!got.has(id)) fail('max review leaves out ' + id); });
+  let made = 0;
+  s.plans.forEach(function (plan) {
+    const e = S.realize(s, plan, 0); if (!e) fail('max plan did not realise: ' + plan.L.id); else made++;
+    const e2 = S.realize(s, Object.assign({}, plan, { need: S.MAX_NEED }), 0); if (!e2) fail('max retry did not realise: ' + plan.L.id);
+  });
+  // resuming rebuilds the same remaining queue
+  RP.store.state.maxRun.left = RP.store.state.maxRun.left.slice(100);
+  RP.store.state.maxRun.left[0][1] = 2;
+  const r = S.max();
+  if (r.plans.length !== s.plans.length - 100 || r.done0 !== 100 || r.plans[0].need !== 2) fail('max resume is wrong: ' + r.plans.length + ' / ' + r.done0);
+  RP.store.state.maxRun = null;
+  console.log('  ' + made + ' items, every one realises, resume rebuilds the queue');
+})();
+
 /* ---------- 4. writing models pass their own checklists ---------- */
 console.log('\nWriting prompts');
 C.all.filter(L => L.type === 'writing').forEach(function (L) {

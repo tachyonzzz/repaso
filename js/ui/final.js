@@ -141,7 +141,7 @@
           const info = CRAM[m], best = bests['cram' + m];
           return h('li', h('button', { type: 'button', onclick: () => PL.start(S.cram(m)), 'aria-label': 'Start the ' + info[0] + ' cram session' },
             h('b', info[0]), h('i', info[1]), h('span', info[2]), best != null ? h('i', 'Best: ' + best + ' correct') : null));
-        }))),
+        }).concat(maxTile()))),
       h('section.card', h('h2', 'Practice everything'), h('ol.units',
         row('layers', 'Cumulative review', 'Forty questions from all six chapters, shakiest items first. Misses come back until you get them.',
           UI.btn('Start', { small: true, kind: 'primary', onclick: () => PL.start(S.mixed(C.chapters, 40)) })),
@@ -166,6 +166,26 @@
         h('div.mapcard__map' + (M().wide ? '.mapcard__map--wide' : ''), { 'aria-hidden': 'true' }, preview.el))));
     return null;
   };
+
+  /* Max review: the whole course, untimed, misses repeat until mastered. Resumable. */
+  function maxTile() {
+    const run = S.maxRun();
+    const total = run ? run.total : S.maxPool().length;
+    const done = run ? run.total - run.left.length : 0;
+    const finished = st().counters.maxDone || 0;
+    const restart = run ? UI.btn('Start over', { small: true, kind: 'ghost', onclick: function (e) {
+      e.stopPropagation();
+      UI.confirm('Start Max review over?', 'You are ' + U.fmt(done) + ' of ' + U.fmt(total) + ' in. Your memory progress stays, but the run goes back to the first word.', 'Start over', 'bad')
+        .then(yes => { if (yes) PL.start(S.max(true)); });
+    } }) : null;
+    return h('li.cramgrid__max',
+      h('button', { type: 'button', onclick: () => PL.start(S.max()), 'aria-label': run ? 'Resume Max review' : 'Start Max review' },
+        h('b', 'Max'), h('i', run ? 'Resume · ' + U.fmt(done) + ' of ' + U.fmt(total) + ' mastered' : 'No clock · everything until mastered'),
+        h('span', 'Every word and grammar point from all six chapters, ' + U.fmt(total) + ' in all, chapter by chapter. Anything you miss comes back a few questions later and keeps coming back until you get it right twice in a row. Your place saves after every answer, so you can stop and pick it up later.'),
+        run ? UI.meter(done / Math.max(1, total), 'meter--brand') : null,
+        finished ? h('i', 'Finished ' + U.plural(finished, 'time') + (st().bests.maxMisses != null ? ' · fewest misses: ' + st().bests.maxMisses : '')) : null),
+      restart);
+  }
 
   /* ================= map modes ================= */
   function checkText(input, accepted) {

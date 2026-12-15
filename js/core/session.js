@@ -250,6 +250,39 @@
       { chapters: C.chapters.map(c => c.id), minutes, timeLimit: minutes * 60e3, refill, breakEvery: minutes >= 60 ? 25 * 60e3 : 0, ctx: S.ctx({ noCards: true }) });
   };
 
+  /* Max: every word and grammar point in the course, chapter by chapter. Anything missed
+     comes back a few questions later and keeps coming back until it is answered right
+     twice in a row. Untimed, and the place is saved after every answer, so a run can span
+     several sittings. state.maxRun = { left: [[lid, need, tier]], total, misses, t0 }. */
+  S.MAX_NEED = 2;
+  S.maxPool = function () {
+    let out = [];
+    C.chapters.forEach(function (ch) { out = out.concat(U.shuffle(C.scope([ch.id]).filter(playable))); });
+    return out;
+  };
+  S.maxRun = function () {
+    const run = RP.store.state.maxRun;
+    return run && Array.isArray(run.left) && run.left.length && run.total ? run : null;
+  };
+  S.max = function (restart) {
+    let run = restart ? null : S.maxRun();
+    if (!run) {
+      const pool = S.maxPool();
+      run = RP.store.state.maxRun = {
+        total: pool.length, misses: 0, t0: Date.now(),
+        left: pool.map(L => [L.id, 0, U.clamp(R.naturalTier(L.id), 2, 3)])
+      };
+    }
+    const plans = run.left.map(function (x) {
+      const L = C.byId[x[0]];
+      if (!L || !playable(L)) return null;
+      return { L, tier: x[2] || 2, need: x[1] || 0, tag: x[1] ? 'retry' : '' };
+    }).filter(Boolean);
+    const done = run.total - plans.length;
+    return base('max', 'Max review', 'Every word and grammar point · misses come back until mastered', plans,
+      { chapters: C.chapters.map(c => c.id), mastery: true, fixing: true, adapt: false, done0: Math.max(0, done), total0: run.total, ctx: S.ctx({ noCards: true }) });
+  };
+
   S.custom = function (opts) {
     let pool = [];
     if (opts.units && opts.units.length) opts.units.forEach(function (uid) { const u = C.unitById[uid]; if (u) pool = pool.concat(P.core(u), P.extra(u)); });
@@ -296,9 +329,11 @@
     session.ctx.tts = RP.speech.available();
     let tier = U.clamp(plan.tier + (session.adapt ? bias || 0 : 0), 1, 4);
     if (plan.retry) tier = Math.max(1, Math.min(tier, plan.tier) - 1);
+    // mastery runs: the first comeback after a miss is one step easier, the last one is at full difficulty
+    if (session.mastery && plan.need >= S.MAX_NEED) tier = Math.max(1, plan.tier - 1);
     const e = G.make(plan.L, tier, session.ctx);
     if (e && plan.tag) e.tag = plan.tag;
-    if (e && plan.retry) e.tag = 'retry';
+    if (e && (plan.retry || plan.need)) e.tag = 'retry';
     return e;
   };
 })(window.RP);

@@ -12,7 +12,7 @@
     if (!session || !session.plans.length) { UI.toast('Nothing to practice here yet.', { icon: 'info' }); return; }
     PL.session = session;
     PL.state = {
-      queue: session.plans.slice(), i: 0, total: session.plans.filter(countable).length, cleared: 0,
+      queue: session.plans.slice(), i: 0, total: session.total0 || session.plans.filter(countable).length, cleared: session.done0 || 0,
       firstTotal: 0, firstRight: 0, misses: 0, combo: 0, maxCombo: 0, xp: 0, t0: Date.now(),
       missed: [], recent: [], fixed: 0, ups: 0, met: 0, failed: false, score: 0,
       active: 0, nextBreak: session.breakEvery || 0   // timed sessions: time counted while studying
@@ -29,7 +29,8 @@
     const timed = !!session.timeLimit;
     const AWAY = 3 * 60e3;   // no taps or keys for this long: the clock stops until they come back
     let paused = false, lastTick = Date.now(), lastAct = Date.now(), ticker = null;
-    const clockEl = timed ? h('div.play__clock', { role: 'timer', 'aria-label': 'Time left' }) : null;
+    const mastery = !!session.mastery;
+    const clockEl = timed ? h('div.play__clock', { role: 'timer', 'aria-label': 'Time left' }) : mastery ? h('div.play__clock', { 'aria-live': 'off' }) : null;
 
     const fill = h('div.bar__fill');
     const comboEl = h('div.play__combo', { hidden: true });
@@ -105,6 +106,7 @@
     function paintProgress() {
       if (timed) { tick(); comboEl.hidden = st.combo < 3; if (st.combo >= 3) { U.clear(comboEl); comboEl.appendChild(UI.icon('flame', 18)); comboEl.appendChild(h('b', String(st.combo))); } return; }
       fill.style.width = Math.round(100 * Math.min(1, st.cleared / Math.max(1, st.total))) + '%';
+      if (mastery) clockEl.textContent = U.fmt(st.cleared) + ' of ' + U.fmt(st.total) + ' mastered';
       comboEl.hidden = st.combo < 3;
       if (st.combo >= 3) { U.clear(comboEl); comboEl.appendChild(UI.icon('flame', 18)); comboEl.appendChild(h('b', String(st.combo))); }
     }
@@ -174,7 +176,8 @@
         UI.toast('Listening questions are off for 15 minutes.', { icon: 'speaker' });
         const again = S.realize(session, Object.assign({}, cur.plan, { kind: cur.plan.kind === 'fixed' ? 'fixed' : cur.plan.kind }), bias());
         if (again && !(again.prompt && again.prompt.audioOnly)) return show(cur.plan, again);
-        resolve(cur.plan); st.i++; return next();
+        if (mastery) { later(cur.plan, 8); saveRun(true); } else resolve(cur.plan);
+        st.i++; return next();
       }
       const correct = ex.type === 'choice' ? (ex.main || ex.options[ex.answer].text) : ex.type === 'table' ? ex.rows.map(r => r.main).join(', ') : (ex.full || ex.main || ex.model || '');
       settle({ ok: false, correct, given: '(skipped)', skipped: true,
@@ -183,13 +186,22 @@
     }
 
     function resolve(plan) { if (!plan.done && countable(plan)) { plan.done = true; st.cleared++; } }
-    function later(plan) { st.queue.splice(Math.min(st.queue.length, st.i + 4 + U.int(2)), 0, plan); }
+    function later(plan, gap) { st.queue.splice(Math.min(st.queue.length, st.i + (gap || 4) + U.int(gap ? 4 : 2)), 0, plan); }
+    function soon(plan) { st.queue.splice(Math.min(st.queue.length, st.i + 3 + U.int(3)), 0, plan); }
+    // Max review: keep the rest of the run in the saved state so it picks up where it stopped
+    function saveRun(ok) {
+      const run = RP.store.state.maxRun;
+      if (!run) return;
+      if (!ok) run.misses = (run.misses || 0) + 1;
+      run.left = st.queue.slice(st.i + 1).filter(p => p.L && !p.done).map(p => [p.L.id, p.need || 0, p.tier]);
+    }
 
     function settle(res) {
       const ex = cur.ex, plan = cur.plan, now = Date.now();
       phase = 'feedback';
       cur.widget.reveal(res);
-      const first = !plan.retry;
+      const first = mastery ? !plan.need && !plan.seen : !plan.retry;
+      plan.seen = true;
       const details = ex.untracked ? [] : (res.detail || [{ lid: ex.lid, ok: res.ok }]);
       const infos = details.map(function (d) {
         const info = R.answer(d.lid, d.ok, ex.tier, now);
@@ -212,12 +224,14 @@
       if (first && !ex.noXp) { st.firstTotal++; if (res.ok) st.firstRight++; st.recent.push(res.ok ? 1 : 0); if (st.recent.length > 8) st.recent.shift(); }
       if (res.ok) {
         st.combo++; st.maxCombo = Math.max(st.maxCombo, st.combo);
-        resolve(plan);
+        if (mastery && plan.need > 1) { plan.need--; later(plan, 8); }   // right once after a miss: once more, further out
+        else resolve(plan);
         if (st.combo === 5 || st.combo === 10 || st.combo === 20) UI.toast(st.combo + ' in a row', { icon: 'flame', ms: 1800 });
       } else {
         st.combo = 0; st.misses++;
         if (session.maxMiss != null && st.misses > session.maxMiss) st.failed = true;
-        if (!session.requeue) resolve(plan);
+        if (mastery) { plan.need = S.MAX_NEED; soon(plan); }
+        else if (!session.requeue) resolve(plan);
         else if (res.detail) {
           resolve(plan);
           res.detail.filter(d => !d.ok && C.byId[d.lid]).forEach(function (d) {
@@ -227,6 +241,7 @@
         } else if ((plan.retry || 0) < 2 && plan.L) { plan.retry = (plan.retry || 0) + 1; later(plan); }
         else resolve(plan);
       }
+      if (mastery) saveRun(res.ok);
       RP.store.saveSoon();
       paintProgress();
       if (res.self) { RP.sfx(res.ok ? 'ok' : 'tap'); return advance(); }
@@ -272,6 +287,7 @@
     function finish() {
       alive = false;
       stopClock();
+      if (mastery) saveRun(true);
       const sum = { total: st.firstTotal, right: st.firstRight, ms: timed ? st.active : Date.now() - st.t0, maxCombo: st.maxCombo, xp: st.xp, failed: st.failed, fixed: st.fixed, score: st.score };
       const before = G.level().n;
       const out = G.finish(session, sum);
@@ -289,6 +305,10 @@
     function quit() {
       const leave = function () { alive = false; stopClock(); RP.speech.stop(); RP.store.save(); PL.session = null; PL.state = null; location.hash = PL.from && !/^#\/(play|results)/.test(PL.from) ? PL.from : '#/learn'; };
       if (!st.firstTotal) return leave();
+      if (mastery) {
+        UI.confirm('Stop here for now?', 'Your place is saved. Start Max review again from the Final tab to pick up where you left off.', 'Save and stop', 'bad').then(yes => { if (yes && alive) finish(); });
+        return;
+      }
       if (timed) {
         UI.confirm('End this cram session now?', 'You will see your results. Everything you answered is already saved.', 'End session', 'bad').then(yes => { if (yes && alive) finish(); });
         return;
@@ -333,6 +353,7 @@
       case 'test': return S.test(session.chapter);
       case 'final': return S.final();
       case 'cram': return S.cram(session.minutes);
+      case 'max': return S.maxRun() ? S.max() : null;
       case 'custom': return S.custom(session.opts);
       case 'survival': return RP.arcade.survivalSession(session.chapters);
       default: return null;
@@ -351,6 +372,7 @@
     else if (session.kind === 'test' || session.kind === 'final') { head = out.test.passed ? (session.kind === 'final' ? 'Final practice passed: ' : 'Test passed: ') + out.test.score + '%' : 'Not yet: ' + out.test.score + '%'; party = out.test.passed; }
     else if (session.kind === 'survival') head = 'Survival: ' + sum.right + ' correct';
     else if (session.kind === 'writing') head = 'Writing saved';
+    else if (session.kind === 'max') { head = out.max.complete ? 'Max review complete' : 'Max review saved'; party = out.max.complete; }
     else if (session.kind === 'cram') head = sum.ms >= session.timeLimit - 2000 ? 'Cram session complete' : 'Cram session saved';
     else if (acc === 100 && sum.total >= 5) { head = 'No mistakes'; party = true; }
     else if (acc >= 90) head = 'Strong session';
@@ -378,6 +400,8 @@
       session.kind === 'survival' ? h('p.muted', 'Your best for these chapters: ' + out.arcadeBest + ' correct.') : null,
       session.kind === 'cram' ? h('p.muted', sum.ms >= session.timeLimit - 2000 ? 'Everything you answered is saved in your memory schedule. Get some sleep: it locks in what you studied.'
         : 'You stopped with ' + U.clock(session.timeLimit - sum.ms) + ' left. Everything you answered is saved.') : null,
+      session.kind === 'max' ? h('p.muted', out.max.complete ? 'Every word and grammar point in the course, each one answered right, and every miss answered right twice in a row. ' + U.plural(out.max.misses, 'miss', 'misses') + ' along the way.'
+        : U.fmt(out.max.done) + ' of ' + U.fmt(out.max.total) + ' mastered. Your place is saved: open Max review in the Final tab to carry on.') : null,
       ledger,
       notes.length ? h('ul.bonus', notes.map(n => h('li', UI.icon('star', 16), h('span', n.text), n.xp ? h('b', '+' + n.xp + ' XP') : null))) : null,
       h('div.levelrow', h('span.levelrow__n', 'Level ' + lvl.n), UI.meter(lvl.pct, 'meter--brand'), h('span.muted', U.fmt(lvl.into) + ' / ' + U.fmt(lvl.span) + ' XP')));
