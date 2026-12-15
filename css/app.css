@@ -408,6 +408,9 @@ a.unit__main:hover .unit__title { text-decoration: underline; text-decoration-th
 .smap__c.is-right { fill: var(--ok); }
 .smap__c.is-late { fill: var(--ok-soft); }
 .smap__c.is-wrong { fill: var(--bad); }
+.smap__inset { fill: none; stroke: var(--ink3); stroke-width: 1.2; stroke-dasharray: 4 3; pointer-events: none; }
+.smap__insetlabel { fill: var(--ink3); font: 700 12px var(--font-display); pointer-events: none; }
+.smap--small .smap__insetlabel { display: none; }
 .smap__terr { fill: var(--well); stroke: var(--ink3); stroke-width: 1.2; stroke-dasharray: 3 3; }
 .smap__cap { fill: var(--ink); stroke: var(--surface); stroke-width: 1.5; pointer-events: none; display: none; }
 .smap__cap.is-on { display: block; }

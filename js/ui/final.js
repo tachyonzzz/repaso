@@ -5,7 +5,7 @@
   'use strict';
   const U = RP.util, h = U.h, UI = RP.ui, C = RP.content, G = RP.game, S = RP.session, P = RP.progress, PL = RP.play;
   const st = () => RP.store.state;
-  const regionId = () => (st().mapRegion === 'ca' ? 'ca' : 'sa');
+  const regionId = () => (RP.maps[st().mapRegion] ? st().mapRegion : 'sa');
   const M = () => RP.maps[regionId()];
 
   const MODES = [
@@ -25,7 +25,7 @@
   const scopeId = () => (st().mapScope === 'es' ? 'es' : 'all');
   const scopeList = () => (scopeId() === 'es' ? M().countries.filter(c => c.spanish) : M().countries);
   // South America keeps its original keys so earlier scores still count
-  const modeKey = mode => (regionId() === 'ca' ? 'ca-' : '') + mode;
+  const modeKey = mode => (regionId() === 'sa' ? '' : regionId() + '-') + mode;
   const bestKey = mode => 'map:' + modeKey(mode) + ':' + scopeId();
   const spanishCount = () => M().countries.filter(c => c.spanish).length;
 
@@ -35,6 +35,10 @@
     const data = M();
     const wrap = h('div.smap' + (opts.small ? '.smap--small' : '') + (data.wide ? '.smap--wide' : '') + (opts.onCap ? '.smap--caps' : ''));
     let svg = '<svg viewBox="0 0 ' + data.W + ' ' + data.H + '" role="group" aria-label="Map of ' + data.en + '">';
+    data.insets.forEach(function (b) {
+      svg += '<rect class="smap__inset" x="' + b.x + '" y="' + b.y + '" width="' + b.w + '" height="' + b.h + '" rx="6"></rect>' +
+        '<text class="smap__insetlabel" x="' + (b.x + 8) + '" y="' + (b.y + b.h - 8) + '">' + b.label + '</text>';
+    });
     data.territories.forEach(function (t) { svg += '<path class="smap__terr" d="' + t.d + '"><title>' + t.es + ' (' + t.note + ')</title></path>'; });
     data.countries.forEach(function (c) {
       svg += '<path class="smap__c" data-id="' + c.id + '" d="' + c.d + '"' + (opts.small || opts.onCap ? '' : ' tabindex="0" role="button" aria-label="A country on the map"') + '></path>';
@@ -64,6 +68,15 @@
       });
       return best;
     };
+    // on the big map the smallest countries are hard to hit: a tap in the sea just off one counts for it
+    const nearestCountry = function (e) {
+      if (!svgEl.getScreenCTM || e.clientX == null) return null;
+      const pt = svgEl.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svgEl.getScreenCTM().inverse());
+      let best = null, bestD = data.hit || 20;
+      data.countries.forEach(function (c) { const d = Math.hypot(c.at[0] - p.x, c.at[1] - p.y); if (d <= bestD) { bestD = d; best = c.id; } });
+      return best;
+    };
     const pick = function (e) {
       if (opts.onCap) {
         const dot = e.type === 'keydown' ? (e.target.closest && e.target.closest('.smap__cap')) : nearestCap(e);
@@ -71,7 +84,8 @@
         return;
       }
       const t = e.target.closest ? e.target.closest('.smap__c') : null;
-      if (t && opts.onPick) opts.onPick(t.getAttribute('data-id'));
+      const id = t ? t.getAttribute('data-id') : (data.insets.length ? nearestCountry(e) : null);
+      if (id && opts.onPick) opts.onPick(id);
     };
     wrap.addEventListener('click', pick);
     wrap.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pick(e); } });
@@ -120,7 +134,7 @@
     preview.caps(true);
 
     root.appendChild(h('div.page',
-      h('header.pagehead', h('h1', 'Final'), h('p.muted', 'Everything from Capítulos 1 to 6 in one place, timed cram sessions, and the maps of South and Central America.')),
+      h('header.pagehead', h('h1', 'Final'), h('p.muted', 'Everything from Capítulos 1 to 6 in one place, timed cram sessions, and the maps of South and Central America, on their own or all together.')),
       h('section.card.overview.overview--final',
         h('div.overview__lvl', UI.ring(strength, Math.round(strength * 100) + '%', 84),
           h('div', h('p.eyebrow', 'Memory strength'), h('p.big', 'All chapters'), h('p.muted', 'How well the whole course is sticking'))),
@@ -129,7 +143,8 @@
           h('div', h('dt', 'Chapter tests passed'), h('dd', passed + ' of ' + C.chapters.length)),
           h('div', h('dt', 'Best final practice exam'), h('dd', bests.final != null ? bests.final + '%' : 'Not taken')),
           h('div', h('dt', 'Best South America map test'), h('dd', bests['map:test:all'] != null ? bests['map:test:all'] + ' of 24' : 'Not taken')),
-          h('div', h('dt', 'Best Central America map test'), h('dd', bests['map:ca-test:all'] != null ? bests['map:ca-test:all'] + ' of 14' : 'Not taken')))),
+          h('div', h('dt', 'Best Central America map test'), h('dd', bests['map:ca-test:all'] != null ? bests['map:ca-test:all'] + ' of 14' : 'Not taken')),
+          h('div', h('dt', 'Best all-countries map test'), h('dd', bests['map:all-test:all'] != null ? bests['map:all-test:all'] + ' of ' + RP.maps.all.countries.length * 2 : 'Not taken')))),
       h('section.card', h('h2', 'Where each chapter stands'),
         h('ul.chrows', chStats.map(x => h('li', h('a.chrows__name', { href: '#/learn/' + x.c.id }, h('b', x.c.title), h('span.muted', x.c.name)), UI.tierBar(x.s.tiers),
           h('span.chrows__n', x.s.testPassed ? h('span.chip.chip--good', x.s.testBest + '%') : h('span.muted', x.s.testBest ? x.s.testBest + '%' : 'no test'))))),
@@ -239,7 +254,8 @@
         h('button.chipbtn', { type: 'button', onclick: () => show(c.id) }, c.es)));
       onPick = show;
       setPanel(h('p.eyebrow', 'Study'), h('h2', 'Tap a country'),
-        h('p.muted', regionId() === 'ca' ? 'The dots mark capital cities. The gray land at the edges is México and Colombia, which are not on this test.'
+        h('p.muted', regionId() === 'all' ? 'Every country from the South and Central America maps. The dots mark capital cities. The gray land is México and Guayana Francesa, which are not on this test.'
+          : regionId() === 'ca' ? 'The dots mark capital cities. The gray land at the edges is México and Colombia, which are not on this test.'
           : 'The dots mark capital cities. The gray area on the north coast is Guayana Francesa, a territory of France, so it is not on the test.'), chipList(),
         h('div.btnrow', UI.btn('Test me', { kind: 'primary', icon: 'right', onclick: () => RP.go('map/test') })));
       return function () { alive = false; RP.speech.stop(); };

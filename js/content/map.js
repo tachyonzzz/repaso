@@ -157,11 +157,13 @@
       });
       return pts;
     }
-    const toPath = pts => 'M' + pts.map(p => project(p).join(' ')).join('L') + 'Z';
-    const pathFor = c => toPath(ringPoints(c.ring)) + (c.extra || []).map(toPath).join('');
+    // a map with an inset draws some countries at their own scale
+    const projOf = c => (def.projectOf ? def.projectOf(c) : project);
+    const toPath = (pts, pr) => 'M' + pts.map(p => pr(p).join(' ')).join('L') + 'Z';
+    const pathFor = c => toPath(ringPoints(c.ring), projOf(c)) + (c.extra || []).map(r => toPath(r, projOf(c))).join('');
     return {
-      id: def.id, name: def.name, en: def.en, W: def.W, H: def.H, project, wide: !!def.wide, hit: def.hit,
-      countries: def.countries.map(c => Object.assign({ capNames: [c.capital] }, c, { d: pathFor(c), at: project(c.center), capXY: c.capAt.map(project) })),
+      id: def.id, name: def.name, en: def.en, W: def.W, H: def.H, project, wide: !!def.wide, insets: def.insets || [], hit: def.hit,
+      countries: def.countries.map(c => Object.assign({ capNames: [c.capital] }, c, { d: pathFor(c), at: projOf(c)(c.center), capXY: c.capAt.map(projOf(c)) })),
       territories: def.territories.map(t => Object.assign({}, t, { d: pathFor(t) })),
       // used by tools/validate.js: every ring must close on itself through shared end points
       check() {
@@ -190,5 +192,17 @@
     ca: region({ id: 'ca', name: 'Centroamérica', en: 'Central America', W: 635, H: 476, hit: 26, wide: true, seg: CA_SEG, countries: CA_COUNTRIES, territories: CA_TERRITORIES,
       project: p => [Math.round((p[0] + 92.8) * 38.96 * 10) / 10, Math.round((18.75 - p[1]) * 40 * 10) / 10] })
   };
+  // every country on both maps at once. South America is drawn at 8 px a degree; Central America
+  // would be too small to tap at that scale, so it sits in a box in the top-left corner at twice
+  // that, the way an atlas shows it. The two border sets share no segment names.
+  const ALL_SEG = Object.assign({}, SA_SEG, CA_SEG);
+  const CA_IDS = CA_COUNTRIES.map(c => c.id).concat(['mx']);
+  const allSA = p => [Math.round((255 + (p[0] + 82.5) * 8) * 10) / 10, Math.round((4 + (13.2 - p[1]) * 8) * 10) / 10];
+  const allCA = p => [Math.round((6 + (p[0] + 92.8) * 15.6) * 10) / 10, Math.round((6 + (18.75 - p[1]) * 15.6) * 10) / 10];
+  RP.maps.all = region({ id: 'all', name: 'Todos los países', en: 'South and Central America', W: 650, H: 562, hit: 16, wide: true, seg: ALL_SEG,
+    countries: CA_COUNTRIES.concat(SA_COUNTRIES), territories: CA_TERRITORIES.filter(t => t.id === 'mx').concat(SA_TERRITORIES),
+    project: allSA, projectOf: c => (CA_IDS.indexOf(c.id) >= 0 ? allCA : allSA),
+    insets: [{ x: 6, y: 6, w: Math.round(15.8 * 15.6), h: Math.round(11.8 * 15.6), label: 'Centroamérica (enlarged)' }] });
+  RP.maps.all.countries.find(c => c.id === 'bo').capNames = ['La Paz', 'Sucre'];
   RP.mapData = RP.maps.sa;
 })(window.RP);
