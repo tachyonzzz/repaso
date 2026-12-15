@@ -276,9 +276,9 @@
     const plans = run.left.map(function (x) {
       const L = C.byId[x[0]];
       if (!L || !playable(L)) return null;
-      return { L, tier: x[2] || 2, need: x[1] || 0, tag: x[1] ? 'retry' : '' };
+      return { L, tier: x[2] || 2, need: x[1] || 0, tag: x[1] ? 'retry' : '', extra: !!x[3] };
     }).filter(Boolean);
-    const done = run.total - plans.length;
+    const done = run.total - plans.filter(p => !p.extra).length;
     return base('max', 'Max review', 'Every word and grammar point · misses come back until mastered', plans,
       { chapters: C.chapters.map(c => c.id), mastery: true, fixing: true, adapt: false, done0: Math.max(0, done), total0: run.total, ctx: S.ctx({ noCards: true }) });
   };

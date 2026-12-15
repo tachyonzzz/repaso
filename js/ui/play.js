@@ -185,15 +185,32 @@
         rows: ex.type === 'table' ? ex.rows.map(r => ({ ok: false, main: r.main })) : undefined });
     }
 
-    function resolve(plan) { if (!plan.done && countable(plan)) { plan.done = true; st.cleared++; } }
+    function resolve(plan) { if (!plan.done && countable(plan)) { plan.done = true; if (!plan.extra) st.cleared++; } }
     function later(plan, gap) { st.queue.splice(Math.min(st.queue.length, st.i + (gap || 4) + U.int(gap ? 4 : 2)), 0, plan); }
+    /* Max review: judge the plan's own item on its own. A sorting question holds several
+       words; a slip on a different card must not count against this one. Any other card
+       that was missed comes back too, until it is answered right twice in a row. */
+    function master(plan, res, ex) {
+      const mine = res.detail && plan.L ? res.detail.find(d => d.lid === plan.L.id) : null;
+      const ok = mine ? mine.ok : res.ok;
+      if (ok) {
+        if (plan.need > 1) { plan.need--; later(plan, 8); }   // right once after a miss: once more, further out
+        else resolve(plan);
+      } else { plan.need = S.MAX_NEED; soon(plan); }
+      (res.detail || []).forEach(function (d) {
+        if (d.ok || (plan.L && d.lid === plan.L.id) || !C.byId[d.lid]) return;
+        const ahead = st.queue.slice(st.i + 1).find(p => p.L && p.L.id === d.lid && !p.done);
+        if (ahead) ahead.need = S.MAX_NEED;
+        else soon({ L: C.byId[d.lid], tier: Math.max(2, ex.tier || 2), need: S.MAX_NEED, extra: true, tag: 'retry' });
+      });
+    }
     function soon(plan) { st.queue.splice(Math.min(st.queue.length, st.i + 3 + U.int(3)), 0, plan); }
     // Max review: keep the rest of the run in the saved state so it picks up where it stopped
     function saveRun(ok) {
       const run = RP.store.state.maxRun;
       if (!run) return;
       if (!ok) run.misses = (run.misses || 0) + 1;
-      run.left = st.queue.slice(st.i + 1).filter(p => p.L && !p.done).map(p => [p.L.id, p.need || 0, p.tier]);
+      run.left = st.queue.slice(st.i + 1).filter(p => p.L && !p.done).map(p => [p.L.id, p.need || 0, p.tier, p.extra ? 1 : 0]);
     }
 
     function settle(res) {
@@ -224,13 +241,12 @@
       if (first && !ex.noXp) { st.firstTotal++; if (res.ok) st.firstRight++; st.recent.push(res.ok ? 1 : 0); if (st.recent.length > 8) st.recent.shift(); }
       if (res.ok) {
         st.combo++; st.maxCombo = Math.max(st.maxCombo, st.combo);
-        if (mastery && plan.need > 1) { plan.need--; later(plan, 8); }   // right once after a miss: once more, further out
-        else resolve(plan);
+        if (!mastery) resolve(plan);
         if (st.combo === 5 || st.combo === 10 || st.combo === 20) UI.toast(st.combo + ' in a row', { icon: 'flame', ms: 1800 });
       } else {
         st.combo = 0; st.misses++;
         if (session.maxMiss != null && st.misses > session.maxMiss) st.failed = true;
-        if (mastery) { plan.need = S.MAX_NEED; soon(plan); }
+        if (mastery) { /* handled below */ }
         else if (!session.requeue) resolve(plan);
         else if (res.detail) {
           resolve(plan);
@@ -241,7 +257,7 @@
         } else if ((plan.retry || 0) < 2 && plan.L) { plan.retry = (plan.retry || 0) + 1; later(plan); }
         else resolve(plan);
       }
-      if (mastery) saveRun(res.ok);
+      if (mastery) { master(plan, res, ex); saveRun(res.ok); }
       RP.store.saveSoon();
       paintProgress();
       if (res.self) { RP.sfx(res.ok ? 'ok' : 'tap'); return advance(); }
